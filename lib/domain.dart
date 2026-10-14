@@ -1,0 +1,247 @@
+import 'dart:math' as math;
+
+enum BusRegion {
+  seoul('서울', 'seoul_bus', 37.5665, 126.9780, '서울특별시 버스정보시스템'),
+  gwangju('광주광역시', 'gwangju_bus', 35.1601, 126.8514, '광주광역시 버스정보시스템');
+
+  final String label, asset, source;
+  final double latitude, longitude;
+  const BusRegion(
+    this.label,
+    this.asset,
+    this.latitude,
+    this.longitude,
+    this.source,
+  );
+}
+
+class BusRoute {
+  BusRegion get region =>
+      id.startsWith('gj:') ? BusRegion.gwangju : BusRegion.seoul;
+  final String id, name, type, start, end;
+  const BusRoute({
+    required this.id,
+    required this.name,
+    this.type = '3',
+    required this.start,
+    required this.end,
+  });
+  factory BusRoute.fromJson(Map<String, dynamic> j) => BusRoute(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    type: j['type'] as String? ?? '3',
+    start: j['start'] as String? ?? '',
+    end: j['end'] as String? ?? '',
+  );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'type': type,
+    'start': start,
+    'end': end,
+  };
+}
+
+class BusStop {
+  final String id, name, direction, arsId;
+  final int sequence;
+  final double latitude, longitude;
+  const BusStop({
+    required this.id,
+    required this.name,
+    required this.sequence,
+    required this.direction,
+    required this.latitude,
+    required this.longitude,
+    this.arsId = '',
+  });
+  factory BusStop.fromJson(Map<String, dynamic> j) => BusStop(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    sequence: (j['sequence'] as num).toInt(),
+    direction: j['direction'] as String? ?? '',
+    latitude: (j['latitude'] as num).toDouble(),
+    longitude: (j['longitude'] as num).toDouble(),
+    arsId: j['arsId'] as String? ?? '',
+  );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'sequence': sequence,
+    'direction': direction,
+    'latitude': latitude,
+    'longitude': longitude,
+    'arsId': arsId,
+  };
+}
+
+class Journey {
+  final BusRoute route;
+  final List<BusStop> stops;
+  final bool demo;
+  Journey({required this.route, required this.stops, required this.demo}) {
+    if (stops.length < 2) throw ArgumentError('두 개 이상의 정류장이 필요합니다.');
+  }
+  String get key =>
+      '${route.id}:${stops.first.sequence}:${stops.last.sequence}';
+  Map<String, dynamic> toJson() => {
+    'route': route.toJson(),
+    'stops': stops.map((s) => s.toJson()).toList(),
+    'demo': demo,
+  };
+  factory Journey.fromJson(Map<String, dynamic> j) => Journey(
+    route: BusRoute.fromJson(j['route'] as Map<String, dynamic>),
+    stops: (j['stops'] as List)
+        .map((s) => BusStop.fromJson(s as Map<String, dynamic>))
+        .toList(),
+    demo: j['demo'] as bool,
+  );
+}
+
+double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
+  double rad(double n) => n * math.pi / 180;
+  final a =
+      math.pow(math.sin(rad(lat2 - lat1) / 2), 2) +
+      math.cos(rad(lat1)) *
+          math.cos(rad(lat2)) *
+          math.pow(math.sin(rad(lon2 - lon1) / 2), 2);
+  return 6371000 *
+      2 *
+      math.atan2(math.sqrt(a.clamp(0, 1)), math.sqrt((1 - a).clamp(0, 1)));
+}
+
+enum RideAlert { prepare, arrival }
+
+/// Forward-only matching to nearby stops; never matches the opposite leg of a route.
+/// Two fixes confirm a stop to reduce GPS jitter. Sparse fixes can skip stops.
+class RideTracker {
+  final Journey journey;
+  int currentIndex = 0;
+  int _candidate = -1, _hits = 0;
+  bool _prepared = false, _arrived = false;
+  DateTime? lastFix;
+  String? warning;
+  RideTracker(this.journey);
+  int get remaining => journey.stops.length - 1 - currentIndex;
+  bool get arrived => _arrived;
+  List<RideAlert> update({
+    required double latitude,
+    required double longitude,
+    required double accuracy,
+    required DateTime timestamp,
+    DateTime? now,
+  }) {
+    final clock = now ?? DateTime.now();
+    if (clock.difference(timestamp).inSeconds > 30 ||
+        timestamp.isAfter(clock.add(const Duration(seconds: 5))) ||
+        (lastFix != null && !timestamp.isAfter(lastFix!))) {
+      return [];
+    }
+    lastFix = timestamp;
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        !accuracy.isFinite ||
+        accuracy < 0 ||
+        accuracy > 80) {
+      warning = '위치 정확도가 낮습니다. 버스 안내를 함께 확인해 주세요.';
+      _hits = 0;
+      return [];
+    }
+    int nearest = currentIndex;
+    double distance = double.infinity;
+    for (
+      var i = currentIndex;
+      i < journey.stops.length && i <= currentIndex + 4;
+      i++
+    ) {
+      final s = journey.stops[i];
+      final d = distanceMeters(latitude, longitude, s.latitude, s.longitude);
+      if (d < distance) {
+        distance = d;
+        nearest = i;
+      }
+    }
+    if (distance > 250) {
+      warning = '정류장 사이를 이동 중이거나 경로에서 벗어났습니다.';
+      _candidate = -1;
+      _hits = 0;
+      return [];
+    }
+    warning = null;
+    if (_candidate == nearest) {
+      _hits++;
+    } else {
+      _candidate = nearest;
+      _hits = 1;
+    }
+    if (_hits < 2) return [];
+    currentIndex = nearest;
+    final alerts = <RideAlert>[];
+    if (remaining <= 2 && !_prepared) {
+      _prepared = true;
+      alerts.add(RideAlert.prepare);
+    }
+    final target = journey.stops.last;
+    final targetDistance = distanceMeters(
+      latitude,
+      longitude,
+      target.latitude,
+      target.longitude,
+    );
+    if (remaining <= 1 && targetDistance <= 180 && !_arrived) {
+      _arrived = true;
+      alerts.add(RideAlert.arrival);
+    }
+    return alerts;
+  }
+}
+
+// Illustrative sequence only. Not an actual bus timetable or verified route.
+const demoRoute = BusRoute(
+  id: 'demo-01',
+  name: '서울 체험',
+  start: '서울역',
+  end: '광화문',
+);
+const demoStops = [
+  BusStop(
+    id: 'demo-a',
+    name: '서울역',
+    sequence: 1,
+    direction: '광화문 방면',
+    latitude: 37.5551,
+    longitude: 126.9723,
+  ),
+  BusStop(
+    id: 'demo-b',
+    name: '숭례문',
+    sequence: 2,
+    direction: '광화문 방면',
+    latitude: 37.5598,
+    longitude: 126.9753,
+  ),
+  BusStop(
+    id: 'demo-c',
+    name: '시청',
+    sequence: 3,
+    direction: '광화문 방면',
+    latitude: 37.5656,
+    longitude: 126.9770,
+  ),
+  BusStop(
+    id: 'demo-d',
+    name: '서울신문사',
+    sequence: 4,
+    direction: '광화문 방면',
+    latitude: 37.5684,
+    longitude: 126.9777,
+  ),
+  BusStop(
+    id: 'demo-e',
+    name: '광화문',
+    sequence: 5,
+    direction: '광화문 방면',
+    latitude: 37.5715,
+    longitude: 126.9769,
+  ),
+];

@@ -1,0 +1,142 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'domain.dart';
+
+class BusRepository {
+  final String baseUrl;
+  final http.Client client;
+  BusRegion region = BusRegion.seoul;
+  final _localData = <BusRegion, Future<Map<String, dynamic>>>{};
+  Future<Map<String, dynamic>> _data([BusRegion? selected]) {
+    final city = selected ?? region;
+    return _localData[city] ??= rootBundle
+        .loadString('assets/${city.asset}.json')
+        .then((value) => jsonDecode(value) as Map<String, dynamic>);
+  }
+
+  bool get _remote => baseUrl.isNotEmpty && region == BusRegion.seoul;
+  Future<List<StopPlace>> mapStops() async {
+    final data = await _data();
+    final routes = {
+      for (final row in data['routes'] as List)
+        row['id'] as String: BusRoute.fromJson(row as Map<String, dynamic>),
+    };
+    final places = <String, StopPlace>{};
+    for (final entry in (data['stops'] as Map<String, dynamic>).entries) {
+      final route = routes[entry.key]!;
+      final stops = (entry.value as List)
+          .map((row) => BusStop.fromJson(row as Map<String, dynamic>))
+          .toList();
+      for (var i = 0; i < stops.length; i++) {
+        final stop = stops[i];
+        if (stop.name.contains('미정차') ||
+            stop.arsId.isEmpty ||
+            stop.arsId == '00000') {
+          continue;
+        }
+        final place = places.putIfAbsent(stop.id, () => StopPlace(stop));
+        // Only offer occurrences that have a later stop in the same direction.
+        if (i + 1 < stops.length && stops[i + 1].direction == stop.direction) {
+          place.boardings.add(StopBoarding(route, stop));
+        }
+      }
+    }
+    return places.values.toList();
+  }
+
+  BusRepository(this.baseUrl, {http.Client? client})
+    : client = client ?? http.Client();
+  Future<List<dynamic>> _get(String path, [Map<String, String>? query]) async {
+    if (baseUrl.isEmpty) {
+      throw Exception('서울 API 서버 주소가 설정되지 않았습니다. 체험 모드를 이용하거나 서버를 연결해 주세요.');
+    }
+    final uri = Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path')
+        .replace(queryParameters: query);
+    final response = await client.get(uri).timeout(const Duration(seconds: 12));
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      throw Exception(body is Map ? body['error'] : '버스 정보를 불러오지 못했습니다.');
+    }
+    if (body is! List) throw const FormatException('서버 응답 형식이 올바르지 않습니다.');
+    return body;
+  }
+
+  Future<List<BusRoute>> search(String query) async {
+    final List<dynamic> rows = !_remote
+        ? (await _data())['routes'] as List<dynamic>
+        : await _get('/routes', {'query': query});
+    final result = rows
+        .map((j) => BusRoute.fromJson(j as Map<String, dynamic>))
+        .where(
+          (r) =>
+              _remote ||
+              r.name.toLowerCase().contains(query.trim().toLowerCase()),
+        )
+        .toList();
+    result.sort(
+      (a, b) => a.name == query
+          ? -1
+          : b.name == query
+          ? 1
+          : a.name.compareTo(b.name),
+    );
+    return result;
+  }
+
+  Future<List<BusStop>> stops(String routeId) async {
+    final city = routeId.startsWith('gj:')
+        ? BusRegion.gwangju
+        : BusRegion.seoul;
+    final List<dynamic> rows = baseUrl.isEmpty || city == BusRegion.gwangju
+        ? (((await _data(city))['stops'] as Map<String, dynamic>)[routeId]
+                  as List<dynamic>? ??
+              [])
+        : await _get('/routes/$routeId/stops');
+    return rows
+        .map((j) => BusStop.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
+
+  void dispose() => client.close();
+}
+
+class StopPlace {
+  final BusStop stop;
+  final List<StopBoarding> boardings = [];
+  StopPlace(this.stop);
+}
+
+class StopBoarding {
+  final BusRoute route;
+  final BusStop stop;
+  StopBoarding(this.route, this.stop);
+}
+
+class FavoriteStore {
+  Future<List<Journey>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final result = <Journey>[];
+    for (final value in prefs.getStringList('journeys.v1') ?? <String>[]) {
+      try {
+        result.add(Journey.fromJson(jsonDecode(value) as Map<String, dynamic>));
+      } on Object {
+        /* Ignore an invalid saved entry. */
+      }
+    }
+    return result;
+  }
+
+  Future<void> save(List<Journey> journeys) async {
+    final prefs = await SharedPreferences.getInstance();
+    final success = await prefs.setStringList(
+      'journeys.v1',
+      journeys.map((j) => jsonEncode(j.toJson())).toList(),
+    );
+    if (!success) throw Exception('즐겨찾기를 저장하지 못했습니다.');
+  }
+}

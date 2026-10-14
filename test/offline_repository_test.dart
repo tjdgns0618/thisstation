@@ -1,0 +1,57 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:this_station/repository.dart';
+import 'package:this_station/domain.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('광주 검색·정류장·지도는 서울과 분리되고 다른 지역 즐겨찾기도 조회된다', () async {
+    final repository = BusRepository('');
+    addTearDown(repository.dispose);
+    final seoul = (await repository.search('7016')).first;
+    repository.region = BusRegion.gwangju;
+    final routes = await repository.search('좌석02');
+    expect(routes.first.region, BusRegion.gwangju);
+    expect(routes.first.id, startsWith('gj:'));
+    expect(await repository.search('7016'), isEmpty);
+    final stops = await repository.stops(routes.first.id);
+    expect(stops.first.name, '무등산국립공원(증심사)');
+    expect(stops.map((s) => s.direction).toSet().length, 2);
+    final places = await repository.mapStops();
+    expect(places, isNotEmpty);
+    expect(places.every((p) => p.stop.id.startsWith('gj:')), isTrue);
+    expect((await repository.stops(seoul.id)).first.name, '은평공영차고지');
+  });
+  test('저장된 노선에서 실제 정류장 순서와 좌표를 읽는다', () async {
+    final repository = BusRepository('');
+    addTearDown(repository.dispose);
+    final routes = await repository.search('7016');
+    expect(routes.first.name, '7016');
+    final stops = await repository.stops(routes.first.id);
+    expect(stops.length, greaterThan(2));
+    expect(stops.first.name, '은평공영차고지');
+    for (var i = 0; i < stops.length; i++) {
+      expect(stops[i].latitude, inInclusiveRange(33, 39));
+      expect(stops[i].longitude, inInclusiveRange(124, 132));
+      if (i > 0) expect(stops[i].sequence, greaterThan(stops[i - 1].sequence));
+    }
+    expect(await repository.search('없는노선xyz'), isEmpty);
+  });
+  test('지도 정류장은 고유 ID로 묶고 탑승 가능한 노선 순번을 보존한다', () async {
+    final repository = BusRepository('');
+    addTearDown(repository.dispose);
+    final places = await repository.mapStops();
+    expect(places.map((p) => p.stop.id).toSet().length, places.length);
+    final route = (await repository.search('7016')).first;
+    final stops = await repository.stops(route.id);
+    final place = places.singleWhere((p) => p.stop.id == stops.first.id);
+    expect(
+      place.boardings.any(
+        (b) =>
+            b.route.id == route.id && b.stop.sequence == stops.first.sequence,
+      ),
+      isTrue,
+    );
+    final sameName = places.where((p) => p.stop.name == '서울역버스환승센터');
+    expect(sameName.map((p) => p.stop.id).toSet().length, sameName.length);
+  });
+}
