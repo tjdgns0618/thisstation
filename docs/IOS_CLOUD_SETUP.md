@@ -1,6 +1,6 @@
 # iPhone / cloud build
 
-The iOS build has not been run yet. Windows cannot compile or sign this app. The app supports iOS 15+ in its project settings. Seoul/Gwangju routes, GPS alighting notifications and Kakao native maps are shared with Android. iOS Live Activities / Dynamic Island are not implemented.
+The unsigned iOS release build passed on Codemagic on 2026-10-14 (Flutter 3.47.7, Mac mini M2, build 6acf041c546ce6236cee6255). Xcode generated Runner.app (55.9 MB), and analysis and all 15 Flutter tests passed. Physical iPhone map authentication, background GPS, notifications and signing remain unverified. Windows cannot compile or sign this app. The app supports iOS 15+ in its project settings. Seoul/Gwangju routes, GPS alighting notifications and Kakao native maps are shared with Android. iOS Live Activities / Dynamic Island are not implemented.
 
 ## Before the first build
 
