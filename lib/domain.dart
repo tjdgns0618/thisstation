@@ -1,23 +1,60 @@
 import 'dart:math' as math;
 
-enum BusRegion {
-  seoul('서울', 'seoul_bus', 37.5665, 126.9780, '서울특별시 버스정보시스템'),
-  gwangju('광주광역시', 'gwangju_bus', 35.1601, 126.8514, '광주광역시 버스정보시스템');
+class BusRegion {
+  static const seoul = BusRegion(
+    'seoul',
+    '서울',
+    'seoul_bus',
+    37.5665,
+    126.9780,
+    '서울특별시 버스정보시스템',
+  );
+  static const gwangju = BusRegion(
+    'gwangju',
+    '광주광역시',
+    'gwangju_bus',
+    35.1601,
+    126.8514,
+    '광주광역시 버스정보시스템',
+  );
+  static List<BusRegion> values = [seoul, gwangju];
+  static BusRegion named(String name) =>
+      values.firstWhere((r) => r.name == name, orElse: () => seoul);
+  static BusRegion forRoute(String id) => id.startsWith('tago:')
+      ? values.firstWhere(
+          (r) => r.name == 'tago_${id.split(':')[1]}',
+          orElse: () => throw const FormatException('이 지역 데이터는 앱에서 제공하지 않습니다.'),
+        )
+      : id.startsWith('gj:')
+      ? gwangju
+      : seoul;
+  factory BusRegion.fromJson(Map<String, dynamic> j) => BusRegion(
+    j['name'] as String,
+    j['label'] as String,
+    j['asset'] as String,
+    (j['latitude'] as num).toDouble(),
+    (j['longitude'] as num).toDouble(),
+    j['source'] as String,
+  );
 
-  final String label, asset, source;
+  final String name, label, asset, source;
   final double latitude, longitude;
   const BusRegion(
+    this.name,
     this.label,
     this.asset,
     this.latitude,
     this.longitude,
     this.source,
   );
+  @override
+  bool operator ==(Object other) => other is BusRegion && name == other.name;
+  @override
+  int get hashCode => name.hashCode;
 }
 
 class BusRoute {
-  BusRegion get region =>
-      id.startsWith('gj:') ? BusRegion.gwangju : BusRegion.seoul;
+  BusRegion get region => BusRegion.forRoute(id);
   final String id, name, type, start, end;
   const BusRoute({
     required this.id,

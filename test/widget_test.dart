@@ -36,13 +36,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('광주광역시 버스'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '02');
-    await tester.tap(find.byType(DropdownButton<BusRegion>));
+    await tester.tap(find.byKey(const ValueKey('region-picker')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('서울').last);
     await tester.pumpAndSettle();
     expect(find.text('서울 버스'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
-    expect((await SharedPreferences.getInstance()).getString('bus.region'), 'seoul');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    expect(
+      (await SharedPreferences.getInstance()).getString('bus.region'),
+      'seoul',
+    );
   });
   testWidgets('체험에서 경로 선택, 안내, 하차, 종료까지 이어진다', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);

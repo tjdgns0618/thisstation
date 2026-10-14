@@ -4,6 +4,38 @@ import 'package:this_station/domain.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('전국 지역 목록을 로드하고 TAGO 지역의 검색·지도·즐겨찾기를 구분한다', () async {
+    final oldRegions = BusRegion.values;
+    addTearDown(() => BusRegion.values = oldRegions);
+    await BusRepository.loadRegions();
+    final added = BusRegion.values
+        .where((r) => r.name.startsWith('tago_'))
+        .toList();
+    expect(added, isNotEmpty);
+    final repository = BusRepository('');
+    addTearDown(repository.dispose);
+    repository.region = added.first;
+    final routes = await repository.search('');
+    expect(routes, isNotEmpty);
+    expect(routes.every((r) => r.region == added.first), isTrue);
+    final stops = await repository.stops(routes.first.id);
+    expect(stops.length, greaterThan(1));
+    final places = await repository.mapStops();
+    expect(places.any((p) => p.stop.id == stops.first.id), isTrue);
+    final restored = Journey.fromJson(
+      Journey(
+        route: routes.first,
+        stops: stops.take(2).toList(),
+        demo: false,
+      ).toJson(),
+    );
+    expect(restored.route.region, added.first);
+    repository.region = BusRegion.seoul;
+    expect(
+      (await repository.stops(restored.route.id)).first.id,
+      stops.first.id,
+    );
+  });
   test('광주 검색·정류장·지도는 서울과 분리되고 다른 지역 즐겨찾기도 조회된다', () async {
     final repository = BusRepository('');
     addTearDown(repository.dispose);

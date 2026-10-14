@@ -8,6 +8,7 @@ import 'domain.dart';
 import 'repository.dart';
 import 'ride_services.dart';
 import 'stop_map.dart';
+import 'region_picker.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show KakaoMapSdk;
 
@@ -15,6 +16,7 @@ const ink = Color(0xFF172B29);
 const green = Color(0xFF007F68);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BusRepository.loadRegions();
   const key = String.fromEnvironment('KAKAO_NATIVE_APP_KEY');
   if (key.isNotEmpty &&
       !kIsWeb &&
@@ -97,9 +99,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadFavorites() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final region = prefs.getString('bus.region') == 'gwangju'
-          ? BusRegion.gwangju
-          : BusRegion.seoul;
+      final region = BusRegion.named(prefs.getString('bus.region') ?? 'seoul');
       final items = await _store.load();
       if (mounted) {
         setState(() {
@@ -124,6 +124,15 @@ class _HomePageState extends State<HomePage> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('bus.region', region.name);
+  }
+
+  Future<void> _pickRegion() async {
+    final region = await showModalBottomSheet<BusRegion>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => RegionPicker(selected: _repository.region),
+    );
+    if (region != null && mounted) await _changeRegion(region);
   }
 
   @override
@@ -436,17 +445,20 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       actions: [
-        DropdownButton<BusRegion>(
-          value: _repository.region,
-          underline: const SizedBox.shrink(),
-          items: BusRegion.values
-              .map((r) => DropdownMenuItem(value: r, child: Text(r.label)))
-              .toList(),
-          onChanged: _tracker != null || _loading || _starting
+        TextButton.icon(
+          key: const ValueKey('region-picker'),
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 100),
+            child: Text(
+              _repository.region.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          icon: const Icon(Icons.expand_more),
+          onPressed: _tracker != null || _loading || _starting
               ? null
-              : (value) {
-                  if (value != null) _changeRegion(value);
-                },
+              : _pickRegion,
         ),
         IconButton(
           tooltip: '앱 안내',
@@ -561,7 +573,9 @@ class _HomePageState extends State<HomePage> {
                       ],
                       const SizedBox(height: 22),
                       if (_journey != null) _journeyCard(_journey!),
-                      if (_favorites.isNotEmpty) ...[
+                      if (_favorites.any(
+                        (j) => j.route.region == _repository.region,
+                      )) ...[
                         const SizedBox(height: 20),
                         const Text(
                           '자주 가는 길',
@@ -844,7 +858,7 @@ class _HomePageState extends State<HomePage> {
     builder: (context) => AlertDialog(
       title: const Text('이번정류장 · 첫 버전'),
       content: const Text(
-        '서울과 광주광역시 버스의 하차 안내를 돕는 앱입니다.\n\n노선과 방향, 탑승·하차 정류장을 직접 선택합니다. 위치로 가까운 정류장을 추정하고 두 정류장 이내와 목적지 접근 시 알림을 보냅니다.\n\n앱 강제 종료 시 안내가 중단됩니다. 위치나 알림 권한을 해제하면 알림을 받을 수 없습니다.\n\n즐겨찾기는 기기에만 저장됩니다.',
+        '지원 지역 버스의 하차 안내를 돕는 앱입니다.\n\n지역을 선택한 뒤 노선과 방향, 탑승·하차 정류장을 직접 선택합니다. 위치로 가까운 정류장을 추정하고 두 정류장 이내와 목적지 접근 시 알림을 보냅니다.\n\n앱 강제 종료 시 안내가 중단됩니다. 위치나 알림 권한을 해제하면 알림을 받을 수 없습니다.\n\n즐겨찾기는 기기에만 저장됩니다.',
       ),
       actions: [
         TextButton(

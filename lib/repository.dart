@@ -8,12 +8,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'domain.dart';
 
 class BusRepository {
+  static Future<void> loadRegions() async {
+    final rows =
+        jsonDecode(await rootBundle.loadString('assets/regions.json')) as List;
+    BusRegion.values = rows
+        .map((r) => BusRegion.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
   final String baseUrl;
   final http.Client client;
   BusRegion region = BusRegion.seoul;
   final _localData = <BusRegion, Future<Map<String, dynamic>>>{};
   Future<Map<String, dynamic>> _data([BusRegion? selected]) {
     final city = selected ?? region;
+    final cached = _localData[city];
+    if (cached != null) return cached;
+    if (_localData.length >= 3) _localData.remove(_localData.keys.first);
     return _localData[city] ??= rootBundle
         .loadString('assets/${city.asset}.json')
         .then((value) => jsonDecode(value) as Map<String, dynamic>);
@@ -89,10 +100,8 @@ class BusRepository {
   }
 
   Future<List<BusStop>> stops(String routeId) async {
-    final city = routeId.startsWith('gj:')
-        ? BusRegion.gwangju
-        : BusRegion.seoul;
-    final List<dynamic> rows = baseUrl.isEmpty || city == BusRegion.gwangju
+    final city = BusRegion.forRoute(routeId);
+    final List<dynamic> rows = baseUrl.isEmpty || city != BusRegion.seoul
         ? (((await _data(city))['stops'] as Map<String, dynamic>)[routeId]
                   as List<dynamic>? ??
               [])
@@ -102,7 +111,10 @@ class BusRepository {
         .toList();
   }
 
-  void dispose() => client.close();
+  void dispose() {
+    _localData.clear();
+    client.close();
+  }
 }
 
 class StopPlace {
