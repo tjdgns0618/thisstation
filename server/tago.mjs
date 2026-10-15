@@ -29,9 +29,10 @@ export function normalizeTago(city, route, rows) {
   if (city.citycode == null || route.routeid == null || route.routeno == null || rows.some(s => s.nodeid == null)) throw new Error('TAGO_MISSING_ID');
   const cityId = String(city.citycode);
   const sorted = [...rows].sort((a, b) => Number(a.nodeord) - Number(b.nodeord));
+  const ordinalOffset = Number(sorted[0]?.nodeord) === 0 ? 1 : 0;
   const stops = sorted.map(s => ({
-    id: `tago:${cityId}:${s.nodeid}`, name: s.nodenm, sequence: Number(s.nodeord),
-    direction: String(s.updowncd) === '1' ? `${route.startnodenm || '기점'} 방면 · 하행` : `${route.endnodenm || '종점'} 방면 · 상행`,
+    id: `tago:${cityId}:${s.nodeid}`, name: s.nodenm, sequence: Number(s.nodeord) + ordinalOffset,
+    direction: String(s.updowncd) === '1' ? `${route.startnodenm || '기점'} 방면 · 하행` : String(s.updowncd) === '0' ? `${route.endnodenm || '종점'} 방면 · 상행` : `${route.startnodenm || '기점'} → ${route.endnodenm || '종점'} · 노선 순서`,
     latitude: Number(s.gpslati), longitude: Number(s.gpslong), arsId: String(s.nodeno ?? s.nodeid),
   }));
   if (stops.length < 2 || stops.some(s => !s.name || !Number.isInteger(s.sequence) || s.sequence < 1 || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude) || s.latitude < 33 || s.latitude > 39 || s.longitude < 124 || s.longitude > 132)) throw new Error('TAGO_INVALID_ROUTE');

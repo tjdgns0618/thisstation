@@ -135,7 +135,12 @@ class FavoriteStore {
     final result = <Journey>[];
     for (final value in prefs.getStringList('journeys.v1') ?? <String>[]) {
       try {
-        result.add(Journey.fromJson(jsonDecode(value) as Map<String, dynamic>));
+        final journey = Journey.fromJson(
+          jsonDecode(value) as Map<String, dynamic>,
+        );
+        // Keep unavailable regions in storage, but do not render them in this build.
+        if (!BusRegion.values.contains(journey.route.region)) continue;
+        result.add(journey);
       } on Object {
         /* Ignore an invalid saved entry. */
       }

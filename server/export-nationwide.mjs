@@ -58,6 +58,12 @@ async function all(operation, params) {
 const cities = (await cached('getCtyCodeList', {})).items;
 if (!cities.length) throw new Error('TAGO_NO_CITIES');
 const catalog = JSON.parse(await readFile('assets/regions.json', 'utf8')).filter(r => r.name === 'seoul' || r.name === 'gwangju');
+const cityStatuses = [];
+async function recordCity(city, reported, accepted, rejected) {
+  cityStatuses.push({code: String(city.citycode), label: String(city.cityname), reported, accepted, rejected});
+  await writeFile('.tools/tago-city-status.json.tmp', JSON.stringify(cityStatuses));
+  await rename('.tools/tago-city-status.json.tmp', '.tools/tago-city-status.json');
+}
 const provinces = {'31':'경기','32':'강원','33':'충북','34':'충남','35':'전북','36':'전남','37':'경북','38':'경남','39':'제주'};
 for (const city of cities) {
   if (String(city.citycode) === '11' || String(city.citycode) === '24' || /서울|광주광역/.test(city.cityname)) continue;
@@ -79,6 +85,7 @@ for (const city of cities) {
   }
   await Promise.all(Array.from({length: 4}, collectRoute));
   routes.sort((a, b) => a.id.localeCompare(b.id));
+  await recordCity(city, rows.length, routes.length, rejected.length);
   if (!routes.length) { console.log(`${city.cityname}: no usable routes`); continue; }
   const name = `tago_${city.citycode}`;
   const points = [...new Map(Object.values(stops).flat().map(s => [s.id, s])).values()];
@@ -96,5 +103,5 @@ for (const city of cities) {
   await writeFile('assets/regions.json.tmp', JSON.stringify(catalog));
   await rename('assets/regions.json.tmp', 'assets/regions.json');
 }
-await writeFile('.tools/tago-complete.json', JSON.stringify({completedAt: new Date().toISOString(), regions: catalog.length}));
+await writeFile('.tools/tago-complete.json', JSON.stringify({completedAt: new Date().toISOString(), regions: catalog.length, processedCities: cityStatuses.length}));
 console.log(`Ready: ${catalog.length} regions. API-supported cities only; verify coverage before release.`);

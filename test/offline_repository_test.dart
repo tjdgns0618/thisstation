@@ -1,9 +1,34 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:this_station/repository.dart';
 import 'package:this_station/domain.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'dart:convert';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('미지원 지역 즐겨찾기는 화면에서 숨기고 저장 원본은 유지한다', () async {
+    final saved = Journey(
+      route: const BusRoute(
+        id: 'tago:999:missing',
+        name: '미지원',
+        start: 'A',
+        end: 'B',
+      ),
+      stops: demoStops.take(2).toList(),
+      demo: false,
+    );
+    SharedPreferences.setMockInitialValues({
+      'journeys.v1': [jsonEncode(saved.toJson())],
+    });
+    expect(await FavoriteStore().load(), isEmpty);
+    expect(
+      (await SharedPreferences.getInstance())
+          .getStringList('journeys.v1')!
+          .length,
+      1,
+    );
+  });
   test('전국 지역 목록을 로드하고 TAGO 지역의 검색·지도·즐겨찾기를 구분한다', () async {
     final oldRegions = BusRegion.values;
     addTearDown(() => BusRegion.values = oldRegions);
