@@ -25,7 +25,7 @@ class StopMap extends StatefulWidget {
 }
 
 class _StopMapState extends State<StopMap> {
-  static const _stopMinZoom = 17;
+  static const _stopMinZoom = 16;
   int _zoom = 16;
   KakaoMapController? _controller;
   final _mapKey = GlobalKey();
