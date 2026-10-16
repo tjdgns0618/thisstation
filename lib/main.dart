@@ -9,6 +9,7 @@ import 'repository.dart';
 import 'ride_services.dart';
 import 'stop_map.dart';
 import 'region_picker.dart';
+import 'stop_boarding_sheet.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show KakaoMapSdk;
 
@@ -79,6 +80,7 @@ class _HomePageState extends State<HomePage> {
   final _store = FavoriteStore();
   late final RideServices _services;
   List<BusRoute>? _results;
+  List<StopPlace>? _stopResults;
   List<Journey> _favorites = [];
   Journey? _journey;
   RideTracker? _tracker;
@@ -117,6 +119,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _repository.region = region;
       _results = null;
+      _stopResults = null;
       _journey = null;
       _error = null;
       _query.clear();
@@ -151,16 +154,24 @@ class _HomePageState extends State<HomePage> {
     if (_loading || _starting) return;
     final value = _query.text.trim();
     if (value.isEmpty) return;
+    FocusScope.of(context).unfocus();
     final generation = ++_searchGeneration;
     setState(() {
       _loading = true;
       _error = null;
       _results = null;
+      _stopResults = null;
     });
     try {
-      final routes = await _repository.search(value);
+      final (routes, stops) = await (
+        _repository.search(value),
+        _repository.searchStops(value),
+      ).wait;
       if (mounted && generation == _searchGeneration) {
-        setState(() => _results = routes);
+        setState(() {
+          _results = routes;
+          _stopResults = stops;
+        });
       }
     } catch (error) {
       if (mounted && generation == _searchGeneration) {
@@ -170,6 +181,13 @@ class _HomePageState extends State<HomePage> {
       if (mounted && generation == _searchGeneration) {
         setState(() => _loading = false);
       }
+    }
+  }
+
+  Future<void> _selectStop(StopPlace place) async {
+    final choice = await showStopBoardings(context, place);
+    if (choice != null && mounted) {
+      await _select(choice.route, boarding: choice.stop);
     }
   }
 
@@ -532,7 +550,7 @@ class _HomePageState extends State<HomePage> {
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _search(),
                         decoration: InputDecoration(
-                          hintText: '버스 번호 검색',
+                          hintText: '버스 번호 또는 정류장 이름',
                           prefixIcon: const Icon(Icons.search),
                           suffixIcon: IconButton(
                             tooltip: '검색',
@@ -548,9 +566,14 @@ class _HomePageState extends State<HomePage> {
                         ),
                       if (_results != null) ...[
                         const SizedBox(height: 16),
-                        if (_results!.isEmpty)
+                        if (_results!.isEmpty && _stopResults!.isEmpty)
                           Text(
-                            '검색 결과가 없습니다. ${_repository.region.label} 버스 번호를 확인해 주세요.',
+                            '검색 결과가 없습니다. ${_repository.region.label} 버스 번호나 정류장 이름을 확인해 주세요.',
+                          ),
+                        if (_results!.isNotEmpty)
+                          Text(
+                            '버스 ${_results!.length}개',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ..._results!.map(
                           (r) => Card(
@@ -570,6 +593,37 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                         ),
+                        if (_stopResults!.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            '정류장 ${_stopResults!.length}개',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          if (_stopResults!.length > 50)
+                            const Text(
+                              '상위 50개를 표시합니다. 정류장 이름을 더 구체적으로 입력해 주세요.',
+                            ),
+                          ..._stopResults!
+                              .take(50)
+                              .map(
+                                (place) => Card(
+                                  child: ListTile(
+                                    leading: const Icon(
+                                      Icons.location_on_outlined,
+                                      color: green,
+                                    ),
+                                    title: Text(place.stop.name),
+                                    subtitle: Text(
+                                      '정류장 ${place.stop.arsId} · 탑승 노선 ${place.boardings.map((b) => b.route.id).toSet().length}개',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: _loading || _starting
+                                        ? null
+                                        : () => _selectStop(place),
+                                  ),
+                                ),
+                              ),
+                        ],
                       ],
                       const SizedBox(height: 22),
                       if (_journey != null) _journeyCard(_journey!),

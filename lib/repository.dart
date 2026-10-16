@@ -31,8 +31,16 @@ class BusRepository {
   }
 
   bool get _remote => baseUrl.isNotEmpty && region == BusRegion.seoul;
-  Future<List<StopPlace>> mapStops() async {
-    final data = await _data();
+  BusRegion? _mapRegion;
+  Future<List<StopPlace>>? _mapPlaces;
+  Future<List<StopPlace>> mapStops() {
+    if (_mapRegion == region && _mapPlaces != null) return _mapPlaces!;
+    _mapRegion = region;
+    return _mapPlaces = _buildMapStops(region);
+  }
+
+  Future<List<StopPlace>> _buildMapStops(BusRegion selected) async {
+    final data = await _data(selected);
     final routes = {
       for (final row in data['routes'] as List)
         row['id'] as String: BusRoute.fromJson(row as Map<String, dynamic>),
@@ -99,6 +107,32 @@ class BusRepository {
     return result;
   }
 
+  Future<List<StopPlace>> searchStops(String query) async {
+    String normalized(String value) =>
+        value.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    final term = normalized(query);
+    if (term.isEmpty) return [];
+    final places = (await mapStops())
+        .where(
+          (p) =>
+              normalized(p.stop.name).contains(term) ||
+              p.stop.arsId.toLowerCase().contains(term),
+        )
+        .toList();
+    int rank(StopPlace place) =>
+        normalized(place.stop.name) == term ||
+            place.stop.arsId.toLowerCase() == term
+        ? 0
+        : 1;
+    places.sort((a, b) {
+      final order = rank(a).compareTo(rank(b));
+      if (order != 0) return order;
+      final name = a.stop.name.compareTo(b.stop.name);
+      return name != 0 ? name : a.stop.arsId.compareTo(b.stop.arsId);
+    });
+    return places;
+  }
+
   Future<List<BusStop>> stops(String routeId) async {
     final city = BusRegion.forRoute(routeId);
     final List<dynamic> rows = baseUrl.isEmpty || city != BusRegion.seoul
@@ -113,6 +147,7 @@ class BusRepository {
 
   void dispose() {
     _localData.clear();
+    _mapPlaces = null;
     client.close();
   }
 }

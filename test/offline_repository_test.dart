@@ -7,6 +7,23 @@ import 'dart:convert';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('정류장 이름·번호 검색은 방향별 정류장을 유지하고 선택한 지역을 따른다', () async {
+    final repository = BusRepository('');
+    addTearDown(repository.dispose);
+    expect(await repository.searchStops('  '), isEmpty);
+    final places = await repository.searchStops('서울역 버스환승센터');
+    expect(places.length, greaterThan(1));
+    expect(places.map((p) => p.stop.id).toSet().length, places.length);
+    expect(places.every((p) => p.stop.name.contains('서울역버스환승센터')), isTrue);
+    final numbered = await repository.searchStops(places.first.stop.arsId);
+    expect(numbered.first.stop.arsId, places.first.stop.arsId);
+    expect(numbered.first.boardings, isNotEmpty);
+    repository.region = BusRegion.gwangju;
+    expect(await repository.searchStops('서울역버스환승센터'), isEmpty);
+    final gwangju = await repository.searchStops('무등산국립공원');
+    expect(gwangju, isNotEmpty);
+    expect(gwangju.every((p) => p.stop.id.startsWith('gj:')), isTrue);
+  });
   test('미지원 지역 즐겨찾기는 화면에서 숨기고 저장 원본은 유지한다', () async {
     final saved = Journey(
       route: const BusRoute(

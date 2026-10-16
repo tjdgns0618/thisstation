@@ -30,6 +30,42 @@ class TestRideServices extends RideServices {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('정류장 이름 검색에서 버스를 고르면 탑승 정류장이 미리 선택된다', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ThisStationApp(services: TestRideServices()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '은평공영차고지');
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('검색'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+    final station = find.widgetWithText(ListTile, '은평공영차고지').first;
+    await tester.ensureVisible(station);
+    await tester.pumpAndSettle();
+    await tester.tap(station);
+    await tester.pumpAndSettle();
+    final bus = find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(ListTile),
+        )
+        .first;
+    await tester.runAsync(() async {
+      await tester.tap(bus);
+      await tester.pump(const Duration(milliseconds: 400));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<JourneySetup>(find.byType(JourneySetup)).boarding!.name,
+      '은평공영차고지',
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('저장한 광주 지역을 복원하고 서울로 전환하면 검색을 초기화한다', (tester) async {
     SharedPreferences.setMockInitialValues({'bus.region': 'gwangju'});
     await tester.pumpWidget(ThisStationApp(services: TestRideServices()));

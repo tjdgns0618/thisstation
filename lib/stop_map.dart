@@ -1,3 +1,5 @@
+import 'stop_boarding_sheet.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -243,53 +245,7 @@ class _StopMapState extends State<StopMap> {
   }
 
   Future<void> _select(StopPlace place) async {
-    final choice = await showModalBottomSheet<StopBoarding>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .55,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Text(
-                      place.stop.name,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text('정류장 ${place.stop.arsId} · 이곳에서 탈 버스를 선택하세요.'),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: place.boardings.isEmpty
-                    ? const Center(child: Text('이 정류장에서 시작할 수 있는 경로가 없습니다.'))
-                    : ListView.builder(
-                        itemCount: place.boardings.length,
-                        itemBuilder: (context, i) {
-                          final b = place.boardings[i];
-                          return ListTile(
-                            leading: const Icon(Icons.directions_bus),
-                            title: Text('${b.route.name}번'),
-                            subtitle: Text(
-                              '${b.stop.direction} 방향 · 순번 ${b.stop.sequence}',
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.pop(context, b),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final choice = await showStopBoardings(context, place);
     if (choice != null && mounted) {
       await _controller?.pause();
       try {
