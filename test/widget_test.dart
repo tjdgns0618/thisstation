@@ -30,6 +30,35 @@ class TestRideServices extends RideServices {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('회차지점을 고르면 복귀 방향의 탑승 정류장으로 선택된다', (tester) async {
+    final stops = [
+      for (var i = 0; i < 4; i++)
+        BusStop(
+          id: 's$i',
+          name: i == 1 ? '회차지점' : '정류장$i',
+          sequence: i + 1,
+          direction: i < 2 ? '회차 방면' : '기점 방면',
+          latitude: 35.1,
+          longitude: 126.8,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneySetup(
+          route: demoRoute,
+          stops: stops,
+          demo: false,
+          boarding: stops[1],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('기점 방면 · 2구간'), findsOneWidget);
+    expect(find.textContaining('회차지점 ('), findsOneWidget);
+    expect(find.text('정류장2'), findsOneWidget);
+    expect(find.text('정류장3'), findsOneWidget);
+    expect(find.text('정류장0'), findsNothing);
+  });
   testWidgets('정류장 이름 검색에서 버스를 고르면 탑승 정류장이 미리 선택된다', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;

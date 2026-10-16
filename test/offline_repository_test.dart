@@ -7,6 +7,24 @@ import 'dart:convert';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('광주 회차 정류장은 지도와 검색에서 복귀 방향 탑승을 제공한다', () async {
+    final repository = BusRepository('')..region = BusRegion.gwangju;
+    addTearDown(repository.dispose);
+    final route = (await repository.search('좌석02')).first;
+    final stops = await repository.stops(route.id);
+    final boundary = stops.indexWhere(
+      (s) => s.direction != stops.first.direction,
+    );
+    expect(boundary, greaterThan(0));
+    final turn = stops[boundary - 1];
+    final places = await repository.searchStops(turn.name);
+    final place = places.firstWhere((p) => p.stop.id == turn.id);
+    final boarding = place.boardings.firstWhere(
+      (b) => b.route.id == route.id && b.stop.sequence == turn.sequence,
+    );
+    expect(boarding.stop.direction, stops[boundary].direction);
+    expect(boarding.stop.id, turn.id);
+  });
   test('정류장 이름·번호 검색은 방향별 정류장을 유지하고 선택한 지역을 따른다', () async {
     final repository = BusRepository('');
     addTearDown(repository.dispose);

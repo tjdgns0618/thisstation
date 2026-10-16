@@ -58,10 +58,16 @@ class BusRepository {
             stop.arsId == '00000') {
           continue;
         }
-        final place = places.putIfAbsent(stop.id, () => StopPlace(stop));
-        // Only offer occurrences that have a later stop in the same direction.
-        if (i + 1 < stops.length && stops[i + 1].direction == stop.direction) {
-          place.boardings.add(StopBoarding(route, stop));
+        places.putIfAbsent(stop.id, () => StopPlace(stop));
+      }
+      for (final leg in journeyLegs(stops)) {
+        for (final stop in leg.take(leg.length - 1)) {
+          if (stop.name.contains('미정차') ||
+              stop.arsId.isEmpty ||
+              stop.arsId == '00000') {
+            continue;
+          }
+          places[stop.id]?.boardings.add(StopBoarding(route, stop));
         }
       }
     }

@@ -254,28 +254,32 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       final stops = await _repository.stops(saved.route.id);
-      final start = stops.indexWhere(
-        (s) =>
-            s.id == saved.stops.first.id &&
-            s.sequence == saved.stops.first.sequence,
-      );
-      final end = stops.indexWhere(
-        (s) =>
-            s.id == saved.stops.last.id &&
-            s.sequence == saved.stops.last.sequence,
-      );
-      if (start < 0 ||
-          end <= start ||
-          stops
-              .sublist(start, end + 1)
-              .any((s) => s.direction != stops[start].direction)) {
+      List<BusStop>? current;
+      for (final leg in journeyLegs(stops)) {
+        final start = leg.indexWhere(
+          (s) =>
+              s.id == saved.stops.first.id &&
+              s.sequence == saved.stops.first.sequence,
+        );
+        final end = leg.indexWhere(
+          (s) =>
+              s.id == saved.stops.last.id &&
+              s.sequence == saved.stops.last.sequence,
+        );
+        if (start >= 0 && end > start) {
+          current = leg.sublist(start, end + 1);
+          break;
+        }
+      }
+      final currentStops = current;
+      if (currentStops == null) {
         throw Exception('노선이 변경되었습니다. 버스를 검색해 경로를 다시 선택해 주세요.');
       }
       if (mounted) {
         setState(
           () => _journey = Journey(
             route: saved.route,
-            stops: stops.sublist(start, end + 1),
+            stops: currentStops,
             demo: false,
           ),
         );
@@ -973,15 +977,7 @@ class _JourneySetupState extends State<JourneySetup> {
   @override
   void initState() {
     super.initState();
-    _legs = [];
-    // Contiguous direction groups preserve stop occurrences on circular routes.
-    for (final stop in widget.stops) {
-      if (_legs.isEmpty || _legs.last.last.direction != stop.direction) {
-        _legs.add([]);
-      }
-      _legs.last.add(stop);
-    }
-    _legs.removeWhere((leg) => leg.length < 2);
+    _legs = journeyLegs(widget.stops);
     final boarding = widget.boarding;
     if (boarding != null) {
       for (var leg = 0; leg < _legs.length; leg++) {

@@ -112,6 +112,35 @@ class BusStop {
   };
 }
 
+List<List<BusStop>> journeyLegs(List<BusStop> stops) {
+  final legs = <List<BusStop>>[];
+  for (var i = 0; i < stops.length; i++) {
+    final stop = stops[i];
+    if (legs.isEmpty || legs.last.last.direction != stop.direction) {
+      final leg = <BusStop>[];
+      // A turning stop belongs to both the arriving and departing legs.
+      // If the source repeats it in the new direction, use that occurrence.
+      if (i > 0 && stops[i - 1].id != stop.id) {
+        final turn = stops[i - 1];
+        leg.add(
+          BusStop(
+            id: turn.id,
+            name: turn.name,
+            sequence: turn.sequence,
+            direction: stop.direction,
+            latitude: turn.latitude,
+            longitude: turn.longitude,
+            arsId: turn.arsId,
+          ),
+        );
+      }
+      legs.add(leg);
+    }
+    legs.last.add(stop);
+  }
+  return legs.where((leg) => leg.length >= 2).toList();
+}
+
 class Journey {
   final BusRoute route;
   final List<BusStop> stops;
