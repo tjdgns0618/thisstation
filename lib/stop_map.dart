@@ -25,6 +25,8 @@ class StopMap extends StatefulWidget {
 }
 
 class _StopMapState extends State<StopMap> {
+  static const _stopMinZoom = 17;
+  int _zoom = 16;
   KakaoMapController? _controller;
   final _mapKey = GlobalKey();
   final _markers = <String, Poi>{};
@@ -102,13 +104,16 @@ class _StopMapState extends State<StopMap> {
       matches.sort((a, b) => _distance(a).compareTo(_distance(b)));
       setState(() => _visible = matches.take(100).toList());
       if (controller != null && _stopStyle != null) {
-        final ids = _visible.map((p) => p.stop.id).toSet();
+        final markerPlaces = _zoom >= _stopMinZoom
+            ? _visible
+            : const <StopPlace>[];
+        final ids = markerPlaces.map((p) => p.stop.id).toSet();
         for (final id in _markers.keys.toList()) {
           if (!ids.contains(id)) {
             await controller.labelLayer.removePoi(_markers.remove(id)!);
           }
         }
-        for (final p in _visible) {
+        for (final p in markerPlaces) {
           if (!mounted) return;
           if (!_markers.containsKey(p.stop.id)) {
             _markers[p.stop.id] = await controller.labelLayer.addPoi(
@@ -141,19 +146,23 @@ class _StopMapState extends State<StopMap> {
           decoration: BoxDecoration(
             color: Colors.white,
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF007F68), width: 2),
+            border: Border.all(color: const Color(0xFF007F68), width: 1.5),
           ),
           child: const Icon(
             Icons.directions_bus,
             color: Color(0xFF007F68),
-            size: 20,
+            size: 14,
           ),
         ),
-        const Size(30, 30),
+        const Size(20, 20),
         context: context,
       );
       if (!mounted) return;
-      _stopStyle = PoiStyle(icon: icon, anchor: const KPoint(.5, .5));
+      _stopStyle = PoiStyle(
+        icon: icon,
+        anchor: const KPoint(.5, .5),
+        zoomLevel: _stopMinZoom,
+      );
       final dot = await KImage.fromWidget(
         Container(
           decoration: BoxDecoration(
@@ -175,6 +184,7 @@ class _StopMapState extends State<StopMap> {
 
   Future<void> _move(LatLng position, int zoom) async {
     _center = position;
+    _zoom = zoom;
     await _controller?.moveCamera(
       CameraUpdate.newCenterPosition(position, zoomLevel: zoom),
     );
@@ -306,6 +316,7 @@ class _StopMapState extends State<StopMap> {
                 },
                 onCameraMoveEnd: (camera, _) {
                   _center = camera.position;
+                  setState(() => _zoom = camera.zoomLevel);
                   _debounce?.cancel();
                   _debounce = Timer(
                     const Duration(milliseconds: 200),
@@ -339,7 +350,9 @@ class _StopMapState extends State<StopMap> {
         child: Text(
           _tileError
               ? '지도를 불러오려면 인터넷이 필요합니다. 정류장 목록은 계속 사용할 수 있습니다.'
-              : '지도를 이동하거나 정류장을 눌러 선택하세요 · 최대 100곳',
+              : _zoom < _stopMinZoom
+              ? '지도를 더 확대하면 정류장 아이콘이 표시됩니다.'
+              : '정류장을 눌러 선택하세요 · 최대 100곳',
         ),
       ),
       Expanded(
