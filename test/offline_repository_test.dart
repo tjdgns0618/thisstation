@@ -39,27 +39,45 @@ void main() {
     expect(added, isNotEmpty);
     final repository = BusRepository('');
     addTearDown(repository.dispose);
-    repository.region = added.first;
-    final routes = await repository.search('');
-    expect(routes, isNotEmpty);
-    expect(routes.every((r) => r.region == added.first), isTrue);
-    final stops = await repository.stops(routes.first.id);
-    expect(stops.length, greaterThan(1));
-    final places = await repository.mapStops();
-    expect(places.any((p) => p.stop.id == stops.first.id), isTrue);
-    final restored = Journey.fromJson(
-      Journey(
-        route: routes.first,
-        stops: stops.take(2).toList(),
-        demo: false,
-      ).toJson(),
-    );
-    expect(restored.route.region, added.first);
-    repository.region = BusRegion.seoul;
-    expect(
-      (await repository.stops(restored.route.id)).first.id,
-      stops.first.id,
-    );
+    for (final region in added) {
+      repository.region = region;
+      final routes = await repository.search('');
+      expect(routes, isNotEmpty, reason: region.label);
+      expect(routes.every((r) => r.region == region), isTrue);
+      final stops = await repository.stops(routes.first.id);
+      expect(stops.length, greaterThan(1));
+      final places = await repository.mapStops();
+      expect(places, isNotEmpty, reason: region.label);
+      expect(
+        places.every(
+          (p) => p.stop.id.startsWith('tago:${region.name.substring(5)}:'),
+        ),
+        isTrue,
+        reason: region.label,
+      );
+      final boarding = places.first.boardings.first;
+      expect(
+        (await repository.stops(boarding.route.id)).any(
+          (s) =>
+              s.id == boarding.stop.id && s.sequence == boarding.stop.sequence,
+        ),
+        isTrue,
+        reason: region.label,
+      );
+      final restored = Journey.fromJson(
+        Journey(
+          route: routes.first,
+          stops: stops.take(2).toList(),
+          demo: false,
+        ).toJson(),
+      );
+      expect(restored.route.region, region);
+      repository.region = BusRegion.seoul;
+      expect(
+        (await repository.stops(restored.route.id)).first.id,
+        stops.first.id,
+      );
+    }
   });
   test('광주 검색·정류장·지도는 서울과 분리되고 다른 지역 즐겨찾기도 조회된다', () async {
     final repository = BusRepository('');
