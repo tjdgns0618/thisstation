@@ -35,7 +35,7 @@ class RideServices {
   ) async {
     if (kIsWeb) {
       throw Exception(
-        '실제 탑승 안내는 Android 또는 iOS 앱에서 이용해 주세요. 웹에서는 체험 모드를 사용할 수 있습니다.',
+        '실제 탑승 안내는 Android 앱에서 이용해 주세요.',
       );
     }
     if (!await Geolocator.isLocationServiceEnabled()) {

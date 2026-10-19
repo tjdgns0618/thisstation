@@ -88,7 +88,6 @@ class _HomePageState extends State<HomePage> {
   Journey? _journey;
   RideTracker? _tracker;
   Timer? _watchdog;
-  Timer? _demoTimer;
   String? _error, _rideMessage;
   bool _loading = false, _starting = false;
   DateTime? _startedAt;
@@ -184,7 +183,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _watchdog?.cancel();
-    _demoTimer?.cancel();
     unawaited(_services.stop());
     _repository.dispose();
     _updater.dispose();
@@ -235,28 +233,20 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _select(
-    BusRoute route, {
-    bool demo = false,
-    BusStop? boarding,
-  }) async {
+  Future<void> _select(BusRoute route, {BusStop? boarding}) async {
     if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final stops = demo ? demoStops : await _repository.stops(route.id);
+      final stops = await _repository.stops(route.id);
       if (!mounted) return;
       if (stops.length < 2) throw Exception('안내 가능한 정류장 정보가 없습니다.');
       final result = await Navigator.of(context).push<Journey>(
         MaterialPageRoute(
-          builder: (_) => JourneySetup(
-            route: route,
-            stops: stops,
-            demo: demo,
-            boarding: boarding,
-          ),
+          builder: (_) =>
+              JourneySetup(route: route, stops: stops, boarding: boarding),
         ),
       );
       if (mounted && result != null) {
@@ -288,10 +278,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _useFavorite(Journey saved) async {
-    if (saved.demo) {
-      setState(() => _journey = saved);
-      return;
-    }
+    if (saved.demo || _tracker != null || _loading || _starting) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -320,13 +307,14 @@ class _HomePageState extends State<HomePage> {
         throw Exception('노선이 변경되었습니다. 버스를 검색해 경로를 다시 선택해 주세요.');
       }
       if (mounted) {
-        setState(
-          () => _journey = Journey(
+        setState(() {
+          _journey = Journey(
             route: saved.route,
             stops: currentStops,
             demo: false,
-          ),
-        );
+          );
+          _tab = 0;
+        });
       }
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
@@ -344,31 +332,28 @@ class _HomePageState extends State<HomePage> {
     });
     final tracker = RideTracker(journey);
     try {
-      if (journey.demo) await _services.prepareNotifications();
-      if (!journey.demo) {
-        await _services.start(
-          (p) {
-            if (!mounted || _tracker != tracker) return;
-            final alerts = tracker.update(
-              latitude: p.latitude,
-              longitude: p.longitude,
-              accuracy: p.accuracy,
-              timestamp: p.timestamp,
+      await _services.start(
+        (p) {
+          if (!mounted || _tracker != tracker) return;
+          final alerts = tracker.update(
+            latitude: p.latitude,
+            longitude: p.longitude,
+            accuracy: p.accuracy,
+            timestamp: p.timestamp,
+          );
+          setState(() => _rideMessage = tracker.warning);
+          unawaited(_updateStatus(tracker, warning: tracker.warning));
+          _notifyAlerts(alerts, tracker);
+        },
+        (error) {
+          if (mounted) {
+            setState(
+              () => _rideMessage = '위치 수신이 중단되었습니다. 안내를 종료하고 위치 권한을 확인해 주세요.',
             );
-            setState(() => _rideMessage = tracker.warning);
-            unawaited(_updateStatus(tracker, warning: tracker.warning));
-            _notifyAlerts(alerts, tracker);
-          },
-          (error) {
-            if (mounted) {
-              setState(
-                () => _rideMessage = '위치 수신이 중단되었습니다. 안내를 종료하고 위치 권한을 확인해 주세요.',
-              );
-            }
-            unawaited(_services.stop());
-          },
-        );
-      }
+          }
+          unawaited(_services.stop());
+        },
+      );
       if (!mounted) {
         await _services.stop();
         return;
@@ -381,7 +366,6 @@ class _HomePageState extends State<HomePage> {
       await _updateStatus(tracker);
       _watchdog = Timer.periodic(const Duration(seconds: 10), (_) {
         if (mounted &&
-            !journey.demo &&
             DateTime.now()
                     .difference(tracker.lastFix ?? _startedAt!)
                     .inSeconds >
@@ -454,59 +438,8 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _toggleDemoTimer() {
-    if (_demoTimer != null) {
-      _demoTimer!.cancel();
-      setState(() => _demoTimer = null);
-      return;
-    }
-    setState(() {
-      _demoTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-        if (_tracker == null || _tracker!.arrived) {
-          _demoTimer?.cancel();
-          if (mounted) setState(() => _demoTimer = null);
-        } else {
-          _advanceDemo();
-        }
-      });
-    });
-  }
-
-  void _advanceDemo() {
-    final tracker = _tracker!;
-    final index = (tracker.currentIndex + 1).clamp(
-      0,
-      tracker.journey.stops.length - 1,
-    );
-    final stop = tracker.journey.stops[index];
-    final now = DateTime.now();
-    tracker.update(
-      latitude: stop.latitude,
-      longitude: stop.longitude,
-      accuracy: 5,
-      timestamp: now.subtract(const Duration(milliseconds: 1)),
-      now: now,
-    );
-    final alerts = tracker.update(
-      latitude: stop.latitude,
-      longitude: stop.longitude,
-      accuracy: 5,
-      timestamp: now,
-      now: now,
-    );
-    setState(() {});
-    unawaited(_updateStatus(tracker));
-    if (tracker.arrived) {
-      _demoTimer?.cancel();
-      setState(() => _demoTimer = null);
-    }
-    _notifyAlerts(alerts, tracker);
-  }
-
   Future<void> _end() async {
     _watchdog?.cancel();
-    _demoTimer?.cancel();
-    _demoTimer = null;
     await _services.stop();
     if (mounted) {
       setState(() {
@@ -555,12 +488,18 @@ class _HomePageState extends State<HomePage> {
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.directions_bus_outlined),
-          label: '탑승 안내',
+          label: '버스 찾기',
         ),
         NavigationDestination(icon: Icon(Icons.map_outlined), label: '지도'),
+        NavigationDestination(
+          icon: Icon(Icons.bookmark_outline),
+          label: '자주 가는 길',
+        ),
       ],
     ),
-    body: _tab == 1
+    body: _tab == 2
+        ? _favoritesPage()
+        : _tab == 1
         ? StopMap(
             key: ValueKey(_repository.region),
             repository: _repository,
@@ -697,64 +636,6 @@ class _HomePageState extends State<HomePage> {
                       ],
                       const SizedBox(height: 22),
                       if (_journey != null) _journeyCard(_journey!),
-                      if (_favorites.any(
-                        (j) => j.route.region == _repository.region,
-                      )) ...[
-                        const SizedBox(height: 20),
-                        const Text(
-                          '자주 가는 길',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ..._favorites
-                            .where((j) => j.route.region == _repository.region)
-                            .map(
-                              (j) => Card(
-                                child: ListTile(
-                                  leading: const Icon(
-                                    Icons.bookmark,
-                                    color: green,
-                                  ),
-                                  title: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: RouteBadge(j.route),
-                                  ),
-                                  subtitle: Text(
-                                    '${j.stops.first.name} → ${j.stops.last.name}${j.demo ? ' · 체험' : ''}',
-                                  ),
-                                  onTap: _loading || _starting
-                                      ? null
-                                      : () => _useFavorite(j),
-                                  trailing: IconButton(
-                                    tooltip: '즐겨찾기 삭제',
-                                    onPressed: () => _toggleFavorite(j),
-                                    icon: const Icon(Icons.close),
-                                  ),
-                                ),
-                              ),
-                            ),
-                      ],
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: _loading || _starting
-                            ? null
-                            : () => _select(demoRoute, demo: true),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('서울 이동 체험하기'),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '체험 모드는 예시 정류장으로 동작합니다.\n실제 운행 정보나 위치를 사용하지 않습니다.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                          height: 1.5,
-                        ),
-                      ),
                     ] else
                       _rideCard(),
                     if (_error != null)
@@ -777,6 +658,92 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
   );
+  Widget _favoritesPage() {
+    final items = _favorites
+        .where((j) => !j.demo && j.route.region == _repository.region)
+        .toList();
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Text(
+                '자주 가는 길',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('${_repository.region.label}에 저장한 경로를 빠르게 다시 선택하세요.'),
+              const SizedBox(height: 20),
+              if (_loading) const LinearProgressIndicator(),
+              if (_tracker != null) ...[
+                const Notice('안내 중입니다. 새 경로를 선택하려면 진행 중인 안내를 먼저 종료해 주세요.'),
+                TextButton(
+                  onPressed: () => setState(() => _tab = 0),
+                  child: const Text('현재 안내 보기'),
+                ),
+              ],
+              if (items.isEmpty) ...[
+                const SizedBox(height: 40),
+                const Icon(Icons.bookmark_outline, size: 48, color: green),
+                const SizedBox(height: 16),
+                const Text(
+                  '저장한 길이 없습니다.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '버스나 지도에서 경로를 고른 뒤\n책갈피 버튼을 눌러 저장해 보세요.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => setState(() => _tab = 0),
+                  child: const Text('경로 찾으러 가기'),
+                ),
+              ],
+              ...items.map(
+                (j) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.bookmark, color: green),
+                    title: Align(
+                      alignment: Alignment.centerLeft,
+                      child: RouteBadge(j.route),
+                    ),
+                    subtitle: Text(
+                      '${j.stops.first.name} → ${j.stops.last.name}',
+                    ),
+                    onTap: _loading || _starting || _tracker != null
+                        ? null
+                        : () => _useFavorite(j),
+                    trailing: IconButton(
+                      tooltip: '즐겨찾기 삭제',
+                      onPressed: _loading || _starting
+                          ? null
+                          : () => _toggleFavorite(j),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Notice(_error!, error: true),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _journeyCard(Journey j) => Card(
     color: Colors.white,
     child: Padding(
@@ -789,10 +756,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: RouteBadge(
-                    j.route,
-                    text: '${j.route.name}${j.demo ? ' · 체험' : '번'}',
-                  ),
+                  child: RouteBadge(j.route, text: '${j.route.name}번'),
                 ),
               ),
               IconButton(
@@ -827,13 +791,7 @@ class _HomePageState extends State<HomePage> {
           FilledButton.icon(
             onPressed: _starting || _loading ? null : _start,
             icon: const Icon(Icons.notifications_active_outlined),
-            label: Text(
-              _starting
-                  ? '안내 준비 중…'
-                  : j.demo
-                  ? '탑승 안내 체험'
-                  : '탑승했어요 · 안내 시작',
-            ),
+            label: Text(_starting ? '안내 준비 중…' : '탑승했어요 · 안내 시작'),
           ),
           TextButton(
             onPressed: _starting ? null : () => setState(() => _journey = null),
@@ -850,7 +808,7 @@ class _HomePageState extends State<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          j.demo ? '체험 안내 중 · 실제 위치 아님' : '탑승 안내 중 · GPS 추정',
+          '탑승 안내 중 · GPS 추정',
           style: const TextStyle(color: green, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 20),
@@ -923,30 +881,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-        if (j.demo)
-          FilledButton.icon(
-            onPressed: tracker.arrived ? null : _advanceDemo,
-            icon: const Icon(Icons.fast_forward),
-            label: const Text('다음 정류장으로 이동'),
-          ),
-        if (j.demo) ...[
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: tracker.arrived ? null : _toggleDemoTimer,
-            icon: Icon(
-              _demoTimer == null
-                  ? Icons.play_circle_outline
-                  : Icons.pause_circle_outline,
-            ),
-            label: Text(
-              _demoTimer == null ? '자동 이동 체험 · 8초마다 이동' : '자동 이동 일시정지',
-            ),
-          ),
-          const Text(
-            '자동 이동을 시작하고 홈으로 나가면\n상단 탑승 표시가 바뀌는 것을 확인할 수 있어요.',
-            style: TextStyle(color: Colors.grey, fontSize: 12, height: 1.5),
-          ),
-        ],
         const SizedBox(height: 12),
         OutlinedButton(onPressed: _end, child: const Text('안내 종료')),
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
@@ -1029,13 +963,11 @@ class Notice extends StatelessWidget {
 class JourneySetup extends StatefulWidget {
   final BusRoute route;
   final List<BusStop> stops;
-  final bool demo;
   final BusStop? boarding;
   const JourneySetup({
     super.key,
     required this.route,
     required this.stops,
-    required this.demo,
     this.boarding,
   });
   @override
@@ -1093,9 +1025,7 @@ class _JourneySetupState extends State<JourneySetup> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  widget.demo
-                      ? '실제 노선이 아닌 예시 이동 경로입니다.'
-                      : '타는 버스의 방향을 먼저 확인해 주세요.',
+                  '타는 버스의 방향을 먼저 확인해 주세요.',
                   style: const TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 24),
@@ -1176,7 +1106,7 @@ class _JourneySetupState extends State<JourneySetup> {
                           Journey(
                             route: widget.route,
                             stops: stops.sublist(_start, _target! + 1),
-                            demo: widget.demo,
+                            demo: false,
                           ),
                         ),
                   child: const Text('이 경로로 설정'),

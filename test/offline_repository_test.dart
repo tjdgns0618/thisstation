@@ -7,6 +7,17 @@ import 'dart:convert';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('예전에 저장한 체험 경로는 자주 가는 길에 다시 표시하지 않는다', () async {
+    final old = Journey(route: demoRoute, stops: demoStops, demo: true);
+    SharedPreferences.setMockInitialValues({
+      'journeys.v1': [jsonEncode(old.toJson())],
+    });
+    expect(await FavoriteStore().load(), isEmpty);
+    expect(
+      (await SharedPreferences.getInstance()).getStringList('journeys.v1'),
+      hasLength(1),
+    );
+  });
   test('광주 회차 정류장은 지도와 검색에서 복귀 방향 탑승을 제공한다', () async {
     final repository = BusRepository('')..region = BusRegion.gwangju;
     addTearDown(repository.dispose);

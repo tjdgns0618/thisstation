@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:geolocator/geolocator.dart';
+import 'package:this_station/repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +14,32 @@ class TestRideServices extends RideServices {
   final alerts = <RideAlert>[];
   final statuses = <Map<String, Object?>>[];
   bool stopped = false;
+  void Function(Position)? onPosition;
+  @override
+  Future<void> start(
+    void Function(Position) callback,
+    void Function(Object) onError,
+  ) async {
+    onPosition = callback;
+  }
+
+  void fix(BusStop stop, int tick) {
+    onPosition!(
+      Position(
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+        timestamp: DateTime.now().add(Duration(milliseconds: tick)),
+        accuracy: 5,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      ),
+    );
+  }
+
   @override
   Future<void> updateRideStatus(RideTracker tracker, {String? warning}) async {
     statuses.add(rideStatusPayload(tracker, warning: warning));
@@ -49,12 +79,7 @@ void main() {
     ];
     await tester.pumpWidget(
       MaterialApp(
-        home: JourneySetup(
-          route: demoRoute,
-          stops: stops,
-          demo: false,
-          boarding: stops[1],
-        ),
+        home: JourneySetup(route: demoRoute, stops: stops, boarding: stops[1]),
       ),
     );
     await tester.pumpAndSettle();
@@ -120,44 +145,72 @@ void main() {
       'seoul',
     );
   });
-  testWidgets('체험에서 경로 선택, 안내, 하차, 종료까지 이어진다', (tester) async {
+  testWidgets('자주 가는 길 탭에서 저장 경로를 골라 실제 안내와 종료로 이어진다', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    late Journey saved;
+    await tester.runAsync(() async {
+      final repository = BusRepository('');
+      final route = (await repository.search('7016')).first;
+      saved = Journey(
+        route: route,
+        stops: (await repository.stops(route.id)).take(3).toList(),
+        demo: false,
+      );
+      repository.dispose();
+    });
+    SharedPreferences.setMockInitialValues({
+      'journeys.v1': [jsonEncode(saved.toJson())],
+    });
     final services = TestRideServices();
     await tester.pumpWidget(ThisStationApp(services: services));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('서울 이동 체험하기'));
+    expect(find.text('서울 이동 체험하기'), findsNothing);
+    expect(find.text('버스 찾기'), findsOneWidget);
+    expect(find.text('7016'), findsNothing);
+    await tester.tap(find.byIcon(Icons.bookmark_outline));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('광화문'));
+    expect(find.text('7016'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(ListTile, '7016'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('이 경로로 설정'));
-    await tester.tap(find.text('이 경로로 설정'));
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+    await tester.ensureVisible(find.text('탑승했어요 · 안내 시작'));
+    await tester.tap(find.text('탑승했어요 · 안내 시작'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('탑승 안내 체험'));
-    await tester.tap(find.text('탑승 안내 체험'));
+    services.fix(saved.stops[1], 1);
+    services.fix(saved.stops[1], 2);
     await tester.pumpAndSettle();
-    expect(find.text('4개 정류장\n남았어요.'), findsOneWidget);
-    for (var i = 0; i < 4; i++) {
-      await tester.ensureVisible(find.text('다음 정류장으로 이동'));
-      await tester.tap(find.text('다음 정류장으로 이동'));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('내릴 준비를\n해 주세요.'), findsOneWidget);
-    expect(services.alerts, [
-      RideAlert.stop,
-      RideAlert.prepare,
-      RideAlert.arrival,
-      RideAlert.stop,
-    ]);
-    expect(services.statuses.first['label'], '4');
-    expect(services.statuses.last['label'], '하차');
+    expect(services.alerts, [RideAlert.arrival]);
+    await tester.tap(find.byIcon(Icons.bookmark_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('현재 안내 보기'), findsOneWidget);
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, '7016')).onTap,
+      isNull,
+    );
+    services.fix(saved.stops[2], 3);
+    services.fix(saved.stops[2], 4);
+    await tester.pumpAndSettle();
+    expect(services.statuses.last['remaining'], 0);
+    await tester.tap(find.text('현재 안내 보기'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('안내 종료'));
     await tester.tap(find.text('안내 종료'));
     await tester.pumpAndSettle();
     expect(services.stopped, isTrue);
-    expect(find.text('내릴 때가 되면,\n알려드릴게요.'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.bookmark_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('즐겨찾기 삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('저장한 길이 없습니다.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('서버 없이 저장된 서울 노선을 검색한다', (tester) async {
@@ -186,12 +239,7 @@ void main() {
     ];
     await tester.pumpWidget(
       MaterialApp(
-        home: JourneySetup(
-          route: demoRoute,
-          stops: stops,
-          demo: false,
-          boarding: stops[3],
-        ),
+        home: JourneySetup(route: demoRoute, stops: stops, boarding: stops[3]),
       ),
     );
     await tester.pumpAndSettle();

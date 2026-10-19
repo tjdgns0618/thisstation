@@ -78,7 +78,7 @@ class BusRepository {
     : client = client ?? http.Client();
   Future<List<dynamic>> _get(String path, [Map<String, String>? query]) async {
     if (baseUrl.isEmpty) {
-      throw Exception('서울 API 서버 주소가 설정되지 않았습니다. 체험 모드를 이용하거나 서버를 연결해 주세요.');
+      throw Exception('서울 API 서버 주소가 설정되지 않았습니다. 서버 연결을 확인해 주세요.');
     }
     final uri = Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path')
         .replace(queryParameters: query);
@@ -180,7 +180,9 @@ class FavoriteStore {
           jsonDecode(value) as Map<String, dynamic>,
         );
         // Keep unavailable regions in storage, but do not render them in this build.
-        if (!BusRegion.values.contains(journey.route.region)) continue;
+        if (journey.demo || !BusRegion.values.contains(journey.route.region)) {
+          continue;
+        }
         result.add(journey);
       } on Object {
         /* Ignore an invalid saved entry. */
