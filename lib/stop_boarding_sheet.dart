@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'repository.dart';
+import 'bus_style.dart';
 
 Future<StopBoarding?> showStopBoardings(BuildContext context, StopPlace place) {
   return showModalBottomSheet<StopBoarding>(
@@ -34,10 +35,17 @@ Future<StopBoarding?> showStopBoardings(BuildContext context, StopPlace place) {
                       itemBuilder: (context, i) {
                         final boarding = place.boardings[i];
                         return ListTile(
-                          leading: const Icon(Icons.directions_bus),
+                          leading: CircleAvatar(
+                            backgroundColor: busAppearance(boarding.route)
+                                .color,
+                            child: Icon(
+                              Icons.directions_bus,
+                              color: busAppearance(boarding.route).foreground,
+                            ),
+                          ),
                           title: Text('${boarding.route.name}번'),
                           subtitle: Text(
-                            '${boarding.stop.direction} · 순번 ${boarding.stop.sequence}',
+                            '${busAppearance(boarding.route).label} · ${boarding.stop.direction} · 순번 ${boarding.stop.sequence}',
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => Navigator.pop(context, boarding),

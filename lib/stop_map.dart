@@ -11,6 +11,7 @@ import 'package:geolocator/geolocator.dart';
 
 import 'domain.dart';
 import 'repository.dart';
+import 'bus_style.dart';
 
 class StopMap extends StatefulWidget {
   final BusRepository repository;
@@ -368,8 +369,14 @@ class _StopMapState extends State<StopMap> {
                   return ListTile(
                     leading: const Icon(Icons.directions_bus_outlined),
                     title: Text(p.stop.name),
-                    subtitle: Text(
-                      '${p.stop.arsId} · 지도 중심에서 ${(_distance(p) / 1000).toStringAsFixed(1)}km',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${p.stop.arsId} · 지도 중심에서 ${(_distance(p) / 1000).toStringAsFixed(1)}km',
+                        ),
+                        StopRouteBadges(p),
+                      ],
                     ),
                     trailing: IconButton(
                       tooltip: '지도에서 보기',

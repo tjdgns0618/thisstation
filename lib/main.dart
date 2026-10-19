@@ -12,6 +12,7 @@ import 'stop_map.dart';
 import 'region_picker.dart';
 import 'stop_boarding_sheet.dart';
 import 'app_update.dart';
+import 'bus_style.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show KakaoMapSdk;
 
@@ -641,14 +642,13 @@ class _HomePageState extends State<HomePage> {
                         ..._results!.map(
                           (r) => Card(
                             child: ListTile(
-                              title: Text(
-                                r.name,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              title: Align(
+                                alignment: Alignment.centerLeft,
+                                child: RouteBadge(r),
                               ),
-                              subtitle: Text('${r.start} ↔ ${r.end}'),
+                              subtitle: Text(
+                                '${busAppearance(r).label} · ${r.start} ↔ ${r.end}',
+                              ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: _loading || _starting
                                   ? null
@@ -676,8 +676,15 @@ class _HomePageState extends State<HomePage> {
                                       color: green,
                                     ),
                                     title: Text(place.stop.name),
-                                    subtitle: Text(
-                                      '정류장 ${place.stop.arsId} · 탑승 노선 ${place.boardings.map((b) => b.route.id).toSet().length}개',
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '정류장 ${place.stop.arsId} · 탑승 노선 ${place.boardings.map((b) => b.route.id).toSet().length}개',
+                                        ),
+                                        StopRouteBadges(place),
+                                      ],
                                     ),
                                     trailing: const Icon(Icons.chevron_right),
                                     onTap: _loading || _starting
@@ -711,7 +718,10 @@ class _HomePageState extends State<HomePage> {
                                     Icons.bookmark,
                                     color: green,
                                   ),
-                                  title: Text(j.route.name),
+                                  title: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: RouteBadge(j.route),
+                                  ),
                                   subtitle: Text(
                                     '${j.stops.first.name} → ${j.stops.last.name}${j.demo ? ' · 체험' : ''}',
                                   ),
@@ -777,11 +787,11 @@ class _HomePageState extends State<HomePage> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  '${j.route.name}${j.demo ? ' · 체험' : '번'}',
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: RouteBadge(
+                    j.route,
+                    text: '${j.route.name}${j.demo ? ' · 체험' : '번'}',
                   ),
                 ),
               ),
@@ -853,13 +863,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                j.route.name,
-                style: const TextStyle(
-                  color: Color(0xFF89DCC3),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              RouteBadge(j.route),
               const SizedBox(height: 20),
               Text(
                 (tracker.approaching || tracker.arrived)

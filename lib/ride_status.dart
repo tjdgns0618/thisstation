@@ -1,4 +1,5 @@
 import 'domain.dart';
+import 'bus_style.dart';
 
 /// Shared presentation for the Android chip and its expanded notification.
 Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
@@ -7,6 +8,7 @@ Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
   final hasWarning = warning != null && warning.isNotEmpty;
   return {
     'route': journey.route.name,
+    'color': busAppearance(journey.route).color.toARGB32(),
     'current': journey.stops[index].name,
     'next': index + 1 < journey.stops.length
         ? journey.stops[index + 1].name

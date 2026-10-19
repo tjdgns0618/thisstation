@@ -32,6 +32,7 @@ class RideStatusNotification(private val context: Context) {
 
     fun update(data: Map<*, *>) {
         val route = data["route"] as? String ?: return
+        val routeColor = (data["color"] as? Number)?.toInt() ?: Color.rgb(0, 127, 104)
         val current = data["current"] as? String ?: return
         val next = data["next"] as? String ?: ""
         val target = data["target"] as? String ?: return
@@ -59,14 +60,14 @@ class RideStatusNotification(private val context: Context) {
             .setContentTitle(title).setContentText(body)
             .setCategory(Notification.CATEGORY_NAVIGATION)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-            .setShowWhen(true).setColor(Color.rgb(0, 127, 104))
+            .setShowWhen(true).setColor(routeColor)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         if (Build.VERSION.SDK_INT >= 36) {
             builder.setSmallIcon(busIcon)
                 .setLargeIcon(busIcon)
                 .setShortCriticalText(label)
                 .setStyle(Notification.ProgressStyle()
-                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(Color.rgb(0, 127, 104))))
+                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(routeColor)))
                     .setProgress(progress * 100 / total)
                     .setProgressTrackerIcon(busIcon))
                 // SDK 36 supports the promotion extra; the builder method requires 36.1.
