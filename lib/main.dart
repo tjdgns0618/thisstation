@@ -10,6 +10,7 @@ import 'ride_services.dart';
 import 'stop_map.dart';
 import 'region_picker.dart';
 import 'stop_boarding_sheet.dart';
+import 'app_update.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show KakaoMapSdk;
 
@@ -91,11 +92,51 @@ class _HomePageState extends State<HomePage> {
   DateTime? _startedAt;
   int _searchGeneration = 0;
   int _tab = 0;
+  final _updater = AppUpdateService();
+  bool _checkingUpdate = false;
   @override
   void initState() {
     super.initState();
     _services = widget.services ?? RideServices();
     _loadFavorites();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
+  }
+
+  Future<void> _checkUpdate({bool manual = false}) async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        _checkingUpdate) {
+      return;
+    }
+    _checkingUpdate = true;
+    try {
+      final release = await _updater.check();
+      if (!mounted ||
+          _tracker != null ||
+          _starting ||
+          _loading ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (release != null) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => AppUpdateDialog(release: release),
+        );
+      } else if (manual) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('현재 최신 버전입니다.')));
+      }
+    } catch (_) {
+      if (manual && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.')),
+        );
+      }
+    } finally {
+      _checkingUpdate = false;
+    }
   }
 
   Future<void> _loadFavorites() async {
@@ -144,6 +185,7 @@ class _HomePageState extends State<HomePage> {
     _demoTimer?.cancel();
     unawaited(_services.stop());
     _repository.dispose();
+    _updater.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -919,6 +961,15 @@ class _HomePageState extends State<HomePage> {
         '지원 지역 버스의 하차 안내를 돕는 앱입니다.\n\n지역을 선택한 뒤 노선과 방향, 탑승·하차 정류장을 직접 선택합니다. 위치로 가까운 정류장을 추정하고 두 정류장 이내와 목적지 접근 시 알림을 보냅니다.\n\n앱 강제 종료 시 안내가 중단됩니다. 위치나 알림 권한을 해제하면 알림을 받을 수 없습니다.\n\n즐겨찾기는 기기에만 저장됩니다.',
       ),
       actions: [
+        TextButton(
+          onPressed: _tracker != null
+              ? null
+              : () {
+                  Navigator.pop(context);
+                  _checkUpdate(manual: true);
+                },
+          child: const Text('업데이트 확인'),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('확인'),
