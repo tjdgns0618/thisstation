@@ -88,6 +88,8 @@ class _HomePageState extends State<HomePage> {
   Journey? _journey;
   RideTracker? _tracker;
   Timer? _watchdog;
+  Timer? _searchDebounce;
+  bool _searching = false;
   String? _error, _rideMessage;
   bool _loading = false, _starting = false;
   DateTime? _startedAt;
@@ -157,8 +159,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _changeRegion(BusRegion region) async {
-    if (_tracker != null || _loading || _starting) return;
+    if (_tracker != null || (_loading && !_searching) || _starting) return;
+    _searchDebounce?.cancel();
     setState(() {
+      _loading = false;
+      _searching = false;
       _repository.region = region;
       _results = null;
       _stopResults = null;
@@ -172,6 +177,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickRegion() async {
+    _searchDebounce?.cancel();
     final region = await showModalBottomSheet<BusRegion>(
       context: context,
       isScrollControlled: true,
@@ -183,6 +189,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _watchdog?.cancel();
+    _searchDebounce?.cancel();
     unawaited(_services.stop());
     _repository.dispose();
     _updater.dispose();
@@ -192,13 +199,31 @@ class _HomePageState extends State<HomePage> {
 
   String _message(Object error) =>
       error.toString().replaceFirst('Exception: ', '');
-  Future<void> _search() async {
-    if (_loading || _starting) return;
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchGeneration++;
+    setState(() {
+      _results = null;
+      _stopResults = null;
+      _error = null;
+      if (_searching) _loading = false;
+      _searching = false;
+    });
+    if (value.trim().isNotEmpty) {
+      _searchDebounce = Timer(const Duration(milliseconds: 250),
+          () => _search(keepKeyboard: true));
+    }
+  }
+
+  Future<void> _search({bool keepKeyboard = false}) async {
+    _searchDebounce?.cancel();
+    if ((_loading && !_searching) || _starting) return;
     final value = _query.text.trim();
     if (value.isEmpty) return;
-    FocusScope.of(context).unfocus();
+    if (!keepKeyboard) FocusScope.of(context).unfocus();
     final generation = ++_searchGeneration;
     setState(() {
+      _searching = true;
       _loading = true;
       _error = null;
       _results = null;
@@ -221,7 +246,10 @@ class _HomePageState extends State<HomePage> {
       }
     } finally {
       if (mounted && generation == _searchGeneration) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _searching = false;
+        });
       }
     }
   }
@@ -471,7 +499,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           icon: const Icon(Icons.expand_more),
-          onPressed: _tracker != null || _loading || _starting
+          onPressed: _tracker != null || (_loading && !_searching) || _starting
               ? null
               : _pickRegion,
         ),
@@ -551,6 +579,7 @@ class _HomePageState extends State<HomePage> {
                       TextField(
                         controller: _query,
                         textInputAction: TextInputAction.search,
+                        onChanged: _onSearchChanged,
                         onSubmitted: (_) => _search(),
                         decoration: InputDecoration(
                           hintText: '버스 번호 또는 정류장 이름',

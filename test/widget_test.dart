@@ -213,16 +213,23 @@ void main() {
     expect(find.text('저장한 길이 없습니다.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('서버 없이 저장된 서울 노선을 검색한다', (tester) async {
+  testWidgets('검색 버튼 없이 입력하면 결과가 나오고 지우면 초기화한다', (tester) async {
     await tester.pumpWidget(ThisStationApp(services: TestRideServices()));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '7016');
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('검색'));
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pumpAndSettle();
     expect(find.textContaining('은평차고지'), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('은평차고지'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets('지도에서 고른 탑승 정류장의 방향과 순번을 유지한다', (tester) async {
