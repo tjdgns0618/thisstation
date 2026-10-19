@@ -102,6 +102,15 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-filter-0')), findsOneWidget);
+    final busFilter = find.byKey(const ValueKey('search-filter-1'));
+    await tester.ensureVisible(busFilter);
+    await tester.tap(busFilter);
+    await tester.pumpAndSettle();
+    expect(find.text('일치하는 버스가 없습니다.'), findsOneWidget);
+    final stopFilter = find.byKey(const ValueKey('search-filter-2'));
+    await tester.tap(stopFilter);
+    await tester.pumpAndSettle();
     final station = find.widgetWithText(ListTile, '은평공영차고지').first;
     await tester.ensureVisible(station);
     await tester.pumpAndSettle();

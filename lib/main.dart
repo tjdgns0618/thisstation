@@ -95,6 +95,7 @@ class _HomePageState extends State<HomePage> {
   DateTime? _startedAt;
   int _searchGeneration = 0;
   int _tab = 0;
+  int _searchFilter = 0;
   final _updater = AppUpdateService();
   bool _checkingUpdate = false;
   @override
@@ -165,6 +166,7 @@ class _HomePageState extends State<HomePage> {
       _loading = false;
       _searching = false;
       _repository.region = region;
+      _searchFilter = 0;
       _results = null;
       _stopResults = null;
       _journey = null;
@@ -203,6 +205,7 @@ class _HomePageState extends State<HomePage> {
     _searchDebounce?.cancel();
     _searchGeneration++;
     setState(() {
+      _searchFilter = 0;
       _results = null;
       _stopResults = null;
       _error = null;
@@ -210,8 +213,10 @@ class _HomePageState extends State<HomePage> {
       _searching = false;
     });
     if (value.trim().isNotEmpty) {
-      _searchDebounce = Timer(const Duration(milliseconds: 250),
-          () => _search(keepKeyboard: true));
+      _searchDebounce = Timer(
+        const Duration(milliseconds: 250),
+        () => _search(keepKeyboard: true),
+      );
     }
   }
 
@@ -226,6 +231,7 @@ class _HomePageState extends State<HomePage> {
       _searching = true;
       _loading = true;
       _error = null;
+      _searchFilter = 0;
       _results = null;
       _stopResults = null;
     });
@@ -596,73 +602,7 @@ class _HomePageState extends State<HomePage> {
                           padding: EdgeInsets.all(16),
                           child: LinearProgressIndicator(),
                         ),
-                      if (_results != null) ...[
-                        const SizedBox(height: 16),
-                        if (_results!.isEmpty && _stopResults!.isEmpty)
-                          Text(
-                            '검색 결과가 없습니다. ${_repository.region.label} 버스 번호나 정류장 이름을 확인해 주세요.',
-                          ),
-                        if (_results!.isNotEmpty)
-                          Text(
-                            '버스 ${_results!.length}개',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ..._results!.map(
-                          (r) => Card(
-                            child: ListTile(
-                              title: Align(
-                                alignment: Alignment.centerLeft,
-                                child: RouteBadge(r),
-                              ),
-                              subtitle: Text(
-                                '${busAppearance(r).label} · ${r.start} ↔ ${r.end}',
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: _loading || _starting
-                                  ? null
-                                  : () => _select(r),
-                            ),
-                          ),
-                        ),
-                        if (_stopResults!.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            '정류장 ${_stopResults!.length}개',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          if (_stopResults!.length > 50)
-                            const Text(
-                              '상위 50개를 표시합니다. 정류장 이름을 더 구체적으로 입력해 주세요.',
-                            ),
-                          ..._stopResults!
-                              .take(50)
-                              .map(
-                                (place) => Card(
-                                  child: ListTile(
-                                    leading: const Icon(
-                                      Icons.location_on_outlined,
-                                      color: green,
-                                    ),
-                                    title: Text(place.stop.name),
-                                    subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '정류장 ${place.stop.arsId} · 탑승 노선 ${place.boardings.map((b) => b.route.id).toSet().length}개',
-                                        ),
-                                        StopRouteBadges(place),
-                                      ],
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: _loading || _starting
-                                        ? null
-                                        : () => _selectStop(place),
-                                  ),
-                                ),
-                              ),
-                        ],
-                      ],
+                      ..._searchResults(),
                       const SizedBox(height: 22),
                       if (_journey != null) _journeyCard(_journey!),
                     ] else
@@ -687,6 +627,105 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
   );
+  List<Widget> _searchResults() {
+    final routes = _results;
+    final stops = _stopResults;
+    if (routes == null || stops == null) return [];
+    final all = _searchFilter == 0;
+    final stopsFirst = !RegExp(r'^\d+$').hasMatch(_query.text.trim());
+    Widget more(String label, int count, int filter) => Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: () => setState(() => _searchFilter = filter),
+        child: Text('$label $count개 모두 보기'),
+      ),
+    );
+    final busSection = <Widget>[
+      const SizedBox(height: 16),
+      Text(
+        '버스 ${routes.length}개',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      if (routes.isEmpty) const Text('일치하는 버스가 없습니다.'),
+      ...routes
+          .take(all ? 3 : routes.length)
+          .map(
+            (r) => Card(
+              child: ListTile(
+                title: Align(
+                  alignment: Alignment.centerLeft,
+                  child: RouteBadge(r),
+                ),
+                subtitle: Text(
+                  '${busAppearance(r).label} · ${r.start} ↔ ${r.end}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _loading || _starting ? null : () => _select(r),
+              ),
+            ),
+          ),
+      if (all && routes.length > 3) more('버스', routes.length, 1),
+    ];
+    final stopSection = <Widget>[
+      const SizedBox(height: 16),
+      Text(
+        '정류장 ${stops.length}개',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      if (stops.isEmpty) const Text('일치하는 정류장이 없습니다.'),
+      if (!all && stops.length > 50)
+        const Text('상위 50개를 표시합니다. 정류장 이름을 더 구체적으로 입력해 주세요.'),
+      ...stops
+          .take(all ? 3 : 50)
+          .map(
+            (place) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.location_on_outlined, color: green),
+                title: Text(place.stop.name),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '정류장 ${place.stop.arsId} · 탑승 노선 ${place.boardings.map((b) => b.route.id).toSet().length}개',
+                    ),
+                    StopRouteBadges(place),
+                  ],
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _loading || _starting ? null : () => _selectStop(place),
+              ),
+            ),
+          ),
+      if (all && stops.length > 3) more('정류장', stops.length, 2),
+    ];
+    return [
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final (index, label) in [
+            (0, '전체'),
+            (1, '버스 ${routes.length}'),
+            (2, '정류장 ${stops.length}'),
+          ])
+            ChoiceChip(
+              key: ValueKey('search-filter-$index'),
+              label: Text(label),
+              selected: _searchFilter == index,
+              onSelected: (_) => setState(() => _searchFilter = index),
+            ),
+        ],
+      ),
+      if (all) ...[
+        if (stopsFirst) ...stopSection else ...busSection,
+        if (stopsFirst) ...busSection else ...stopSection,
+      ] else if (_searchFilter == 1)
+        ...busSection
+      else
+        ...stopSection,
+    ];
+  }
+
   Widget _favoritesPage() {
     final items = _favorites
         .where((j) => !j.demo && j.route.region == _repository.region)
