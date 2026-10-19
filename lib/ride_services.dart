@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 
 import 'domain.dart';
 import 'ride_status.dart';
+import 'ride_alert.dart';
 
 class RideServices {
   static const _statusChannel = MethodChannel('thisstation/ride_status');
@@ -122,27 +123,46 @@ class RideServices {
         .listen(onPosition, onError: onError);
   }
 
-  Future<void> alert(RideAlert alert, String stop) async {
+  Future<void> alert(
+    RideAlert alert,
+    String stop, {
+    required String currentStop,
+    required int remaining,
+  }) async {
     if (kIsWeb) return;
+    final message = rideAlertMessage(
+      alert,
+      stop,
+      currentStop: currentStop,
+      remaining: remaining,
+    );
     await _notifications.show(
-      alert == RideAlert.arrival ? 2 : 1,
-      alert == RideAlert.arrival
-          ? '곧 $stop 도착 · 내릴 준비를 해 주세요'
-          : '$stop까지 얼마 남지 않았어요',
-      '버스의 안내 방송과 정류장을 함께 확인해 주세요.',
-      const NotificationDetails(
+      3,
+      message.title,
+      message.body,
+      NotificationDetails(
         android: AndroidNotificationDetails(
-          'alighting_v1',
-          '하차 알림',
-          channelDescription: '목적지 접근 및 하차 준비 안내',
+          message.urgent ? 'alighting_v2' : 'stop_progress_v1',
+          message.urgent ? '하차·도착 강조 알림' : '정류장 도착 알림',
+          channelDescription: message.urgent
+              ? '목적지 사전 안내와 긴 진동'
+              : '도착 정류장 이름과 남은 정류장 수',
           importance: Importance.max,
           priority: Priority.high,
+          playSound: true,
           enableVibration: true,
+          vibrationPattern: Int64List.fromList(
+            message.urgent ? [0, 600, 200, 600, 200, 900] : [0, 180],
+          ),
+          onlyAlertOnce: false,
         ),
-        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+        ),
       ),
     );
-    await HapticFeedback.heavyImpact();
+    if (message.urgent) await HapticFeedback.heavyImpact();
   }
 
   Future<void> stop() async {

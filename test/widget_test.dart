@@ -23,7 +23,12 @@ class TestRideServices extends RideServices {
   @override
   Future<void> prepareNotifications() async {}
   @override
-  Future<void> alert(RideAlert alert, String stop) async {
+  Future<void> alert(
+    RideAlert alert,
+    String stop, {
+    required String currentStop,
+    required int remaining,
+  }) async {
     alerts.add(alert);
   }
 }
@@ -140,7 +145,12 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('내릴 준비를\n해 주세요.'), findsOneWidget);
-    expect(services.alerts, [RideAlert.prepare, RideAlert.arrival]);
+    expect(services.alerts, [
+      RideAlert.stop,
+      RideAlert.prepare,
+      RideAlert.arrival,
+      RideAlert.stop,
+    ]);
     expect(services.statuses.first['label'], '4');
     expect(services.statuses.last['label'], '하차');
     await tester.ensureVisible(find.text('안내 종료'));

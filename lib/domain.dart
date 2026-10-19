@@ -176,7 +176,7 @@ double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
       math.atan2(math.sqrt(a.clamp(0, 1)), math.sqrt((1 - a).clamp(0, 1)));
 }
 
-enum RideAlert { prepare, arrival }
+enum RideAlert { stop, prepare, arrival }
 
 /// Forward-only matching to nearby stops; never matches the opposite leg of a route.
 /// Two fixes confirm a stop to reduce GPS jitter. Sparse fixes can skip stops.
@@ -184,12 +184,14 @@ class RideTracker {
   final Journey journey;
   int currentIndex = 0;
   int _candidate = -1, _hits = 0;
-  bool _prepared = false, _arrived = false;
+  bool _prepared = false, _arrived = false, _approaching = false;
+  int _approachHits = 0;
   DateTime? lastFix;
   String? warning;
   RideTracker(this.journey);
   int get remaining => journey.stops.length - 1 - currentIndex;
   bool get arrived => _arrived;
+  bool get approaching => _approaching;
   List<RideAlert> update({
     required double latitude,
     required double longitude,
@@ -211,8 +213,30 @@ class RideTracker {
         accuracy > 80) {
       warning = '위치 정확도가 낮습니다. 버스 안내를 함께 확인해 주세요.';
       _hits = 0;
+      _approachHits = 0;
       return [];
     }
+    final target = journey.stops.last;
+    final targetDistance = distanceMeters(
+      latitude,
+      longitude,
+      target.latitude,
+      target.longitude,
+    );
+    final nearTarget = targetDistance <= 350 && remaining <= 2;
+    _approachHits = nearTarget ? _approachHits + 1 : 0;
+    List<RideAlert> approachAlert(List<RideAlert> alerts) {
+      if (!_approaching &&
+          ((_hits >= 2 && remaining <= 1) ||
+              (targetDistance <= 350 &&
+                  remaining <= 2 &&
+                  (_approachHits >= 2 || _hits >= 2)))) {
+        _approaching = true;
+        alerts.add(RideAlert.arrival);
+      }
+      return alerts;
+    }
+
     int nearest = currentIndex;
     double distance = double.infinity;
     for (
@@ -228,10 +252,10 @@ class RideTracker {
       }
     }
     if (distance > 250) {
-      warning = '정류장 사이를 이동 중이거나 경로에서 벗어났습니다.';
+      warning = nearTarget ? null : '정류장 사이를 이동 중이거나 경로에서 벗어났습니다.';
       _candidate = -1;
       _hits = 0;
-      return [];
+      return approachAlert([]);
     }
     warning = null;
     if (_candidate == nearest) {
@@ -240,25 +264,16 @@ class RideTracker {
       _candidate = nearest;
       _hits = 1;
     }
-    if (_hits < 2) return [];
+    if (_hits < 2) return approachAlert([]);
+    final advanced = nearest > currentIndex;
     currentIndex = nearest;
-    final alerts = <RideAlert>[];
+    _arrived = remaining == 0;
+    final alerts = <RideAlert>[if (advanced) RideAlert.stop];
     if (remaining <= 2 && !_prepared) {
       _prepared = true;
       alerts.add(RideAlert.prepare);
     }
-    final target = journey.stops.last;
-    final targetDistance = distanceMeters(
-      latitude,
-      longitude,
-      target.latitude,
-      target.longitude,
-    );
-    if (remaining <= 1 && targetDistance <= 180 && !_arrived) {
-      _arrived = true;
-      alerts.add(RideAlert.arrival);
-    }
-    return alerts;
+    return approachAlert(alerts);
   }
 }
 

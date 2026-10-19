@@ -19,7 +19,7 @@ Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
     'warning': warning,
     'label': hasWarning
         ? '확인'
-        : tracker.arrived
+        : tracker.approaching || tracker.arrived
         ? '하차'
         : '${tracker.remaining}',
   };

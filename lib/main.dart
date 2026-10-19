@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'domain.dart';
 import 'repository.dart';
 import 'ride_services.dart';
+import 'ride_alert.dart';
 import 'stop_map.dart';
 import 'region_picker.dart';
 import 'stop_boarding_sheet.dart';
@@ -355,9 +356,7 @@ class _HomePageState extends State<HomePage> {
             );
             setState(() => _rideMessage = tracker.warning);
             unawaited(_updateStatus(tracker, warning: tracker.warning));
-            for (final alert in alerts) {
-              unawaited(_notify(alert, journey.stops.last.name));
-            }
+            _notifyAlerts(alerts, tracker);
           },
           (error) {
             if (mounted) {
@@ -405,18 +404,38 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _notify(RideAlert alert, String stop) async {
-    if (mounted) {
-      setState(
-        () => _rideMessage = alert == RideAlert.arrival
-            ? '곧 $stop입니다. 내릴 준비를 해 주세요.'
-            : '하차 정류장까지 두 정류장 이내입니다.',
-      );
+  void _notifyAlerts(List<RideAlert> alerts, RideTracker tracker) {
+    if (alerts.isEmpty) return;
+    final alert = alerts.contains(RideAlert.arrival)
+        ? RideAlert.arrival
+        : alerts.contains(RideAlert.prepare)
+        ? RideAlert.prepare
+        : RideAlert.stop;
+    unawaited(_notify(alert, tracker));
+  }
+
+  Future<void> _notify(RideAlert alert, RideTracker tracker) async {
+    final target = tracker.journey.stops.last.name;
+    final current = tracker.journey.stops[tracker.currentIndex].name;
+    final remaining = tracker.remaining;
+    final message = rideAlertMessage(
+      alert,
+      target,
+      currentStop: current,
+      remaining: remaining,
+    );
+    if (mounted && _tracker == tracker) {
+      setState(() => _rideMessage = message.body);
     }
     try {
-      await _services.alert(alert, stop);
+      await _services.alert(
+        alert,
+        target,
+        currentStop: current,
+        remaining: remaining,
+      );
     } catch (_) {
-      if (mounted) {
+      if (mounted && _tracker == tracker) {
         setState(() => _rideMessage = '알림을 보내지 못했습니다. 화면의 하차 안내를 확인해 주세요.');
       }
     }
@@ -480,9 +499,7 @@ class _HomePageState extends State<HomePage> {
       _demoTimer?.cancel();
       setState(() => _demoTimer = null);
     }
-    for (final alert in alerts) {
-      unawaited(_notify(alert, tracker.journey.stops.last.name));
-    }
+    _notifyAlerts(alerts, tracker);
   }
 
   Future<void> _end() async {
@@ -845,7 +862,7 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 20),
               Text(
-                tracker.arrived
+                (tracker.approaching || tracker.arrived)
                     ? '내릴 준비를\n해 주세요.'
                     : '${tracker.remaining}개 정류장\n남았어요.',
                 style: const TextStyle(
