@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -19,15 +21,38 @@ class RideStatusNotification(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val channelId = "ride_status_v1"
     private val notificationId = 31001
-    private val busIcon: Icon by lazy {
+    private fun gaugeIcon(remaining: Int, percent: Int, color: Int, colored: Boolean): Icon {
         val bitmap = Bitmap.createBitmap(168, 168, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 140f
-            textAlign = Paint.Align.CENTER
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (colored) {
+            paint.color = Color.rgb(23, 43, 41)
+            canvas.drawCircle(84f, 84f, 80f, paint)
         }
-        val baseline = 84f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2
-        Canvas(bitmap).drawText("🚌", 84f, baseline, paint)
-        Icon.createWithBitmap(bitmap)
+        val ring = RectF(12f, 12f, 156f, 156f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 13f
+        paint.color = Color.argb(65, 255, 255, 255)
+        canvas.drawOval(ring, paint)
+        if (percent > 0) {
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = if (colored) color else Color.WHITE
+            canvas.drawArc(ring, -90f, 360f * percent.coerceIn(0, 100) / 100f, false, paint)
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        val text = remaining.toString()
+        paint.textSize = when {
+            text.length <= 1 -> 92f
+            text.length == 2 -> 78f
+            text.length == 3 -> 58f
+            else -> 44f
+        }
+        paint.textAlign = Paint.Align.CENTER
+        val baseline = 84f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
+        canvas.drawText(text, 84f, baseline, paint)
+        return Icon.createWithBitmap(bitmap)
     }
 
     fun update(data: Map<*, *>) {
@@ -40,6 +65,11 @@ class RideStatusNotification(private val context: Context) {
         val remaining = (data["remaining"] as? Number)?.toInt()?.coerceAtLeast(0) ?: return
         val total = (data["total"] as? Number)?.toInt()?.coerceAtLeast(1) ?: return
         val progress = (data["progress"] as? Number)?.toInt()?.coerceIn(0, total) ?: 0
+        val remainingPercent = (data["remainingPercent"] as? Number)?.toInt()?.coerceIn(0, 100)
+            ?: ((total - progress) * 100 / total)
+        val progressPercent = 100 - remainingPercent
+        val gauge = gaugeIcon(remaining, remainingPercent, routeColor, false)
+        val largeGauge = gaugeIcon(remaining, remainingPercent, routeColor, true)
         val demo = data["demo"] == true
         val warning = data["warning"] as? String
         if (Build.VERSION.SDK_INT >= 26) {
@@ -60,21 +90,22 @@ class RideStatusNotification(private val context: Context) {
             .setContentTitle(title).setContentText(body)
             .setCategory(Notification.CATEGORY_NAVIGATION)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-            .setShowWhen(true).setColor(routeColor)
+            .setShowWhen(false).setWhen(0).setColor(routeColor)
+            .setLargeIcon(largeGauge)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         if (Build.VERSION.SDK_INT >= 36) {
-            builder.setSmallIcon(busIcon)
-                .setLargeIcon(busIcon)
-                .setShortCriticalText(label)
+            builder.setSmallIcon(gauge)
+                .setLargeIcon(largeGauge)
+                .setShortCriticalText(if (label == "하차" || label == "확인") label else null)
                 .setStyle(Notification.ProgressStyle()
                     .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(routeColor)))
-                    .setProgress(progress * 100 / total)
-                    .setProgressTrackerIcon(busIcon))
+                    .setProgress(progressPercent)
+                    .setProgressTrackerIcon(gauge))
                 // SDK 36 supports the promotion extra; the builder method requires 36.1.
                 .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
         } else {
             builder.setStyle(Notification.BigTextStyle().bigText(body))
-                .setProgress(total, progress, false)
+                .setProgress(100, progressPercent, false)
         }
         manager.notify(notificationId, builder.build())
     }

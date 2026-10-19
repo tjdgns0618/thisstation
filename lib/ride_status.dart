@@ -17,6 +17,7 @@ Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
     'remaining': tracker.remaining,
     'total': journey.stops.length - 1,
     'progress': index,
+    'remainingPercent': (tracker.remainingDistanceRatio * 100).round(),
     'demo': journey.demo,
     'warning': warning,
     'label': hasWarning

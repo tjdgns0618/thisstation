@@ -182,6 +182,65 @@ enum RideAlert { stop, prepare, arrival }
 /// Two fixes confirm a stop to reduce GPS jitter. Sparse fixes can skip stops.
 class RideTracker {
   final Journey journey;
+  late final List<double> _routeMeters = _cumulativeMeters();
+  double _travelledMeters = 0;
+  List<double> _cumulativeMeters() {
+    final result = <double>[0];
+    for (var i = 1; i < journey.stops.length; i++) {
+      final a = journey.stops[i - 1], b = journey.stops[i];
+      result.add(
+        result.last +
+            distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude),
+      );
+    }
+    return result;
+  }
+
+  double get remainingDistanceRatio {
+    if (_routeMeters.last <= 0) return remaining / (journey.stops.length - 1);
+    if (arrived) return 0;
+    return (1 - _travelledMeters / _routeMeters.last).clamp(.01, 1);
+  }
+
+  bool _updateDistance(double latitude, double longitude) {
+    if (arrived) {
+      _travelledMeters = _routeMeters.last;
+      return true;
+    }
+    final a = journey.stops[currentIndex], b = journey.stops[currentIndex + 1];
+    final segment = _routeMeters[currentIndex + 1] - _routeMeters[currentIndex];
+    _travelledMeters = math.max(_travelledMeters, _routeMeters[currentIndex]);
+    if (segment < 1) return false;
+    final fromStart = distanceMeters(
+      a.latitude,
+      a.longitude,
+      latitude,
+      longitude,
+    );
+    final fromEnd = distanceMeters(
+      b.latitude,
+      b.longitude,
+      latitude,
+      longitude,
+    );
+    final projection =
+        ((fromStart * fromStart + segment * segment - fromEnd * fromEnd) /
+                (2 * segment))
+            .clamp(0, segment);
+    final crossTrack = math.sqrt(
+      math.max(0, fromStart * fromStart - projection * projection),
+    );
+    // Only estimate distance along the next confirmed leg, never a nearby loop.
+    if (crossTrack <= 120 && fromStart <= segment + 120) {
+      _travelledMeters = math.max(
+        _travelledMeters,
+        _routeMeters[currentIndex] + projection,
+      );
+      return true;
+    }
+    return false;
+  }
+
   int currentIndex = 0;
   int _candidate = -1, _hits = 0;
   bool _prepared = false, _arrived = false, _approaching = false;
@@ -216,6 +275,7 @@ class RideTracker {
       _approachHits = 0;
       return [];
     }
+    final followsSegment = _updateDistance(latitude, longitude);
     final target = journey.stops.last;
     final targetDistance = distanceMeters(
       latitude,
@@ -252,7 +312,9 @@ class RideTracker {
       }
     }
     if (distance > 250) {
-      warning = nearTarget ? null : '정류장 사이를 이동 중이거나 경로에서 벗어났습니다.';
+      warning = nearTarget || followsSegment
+          ? null
+          : '경로에서 벗어났거나 위치를 확인하기 어렵습니다.';
       _candidate = -1;
       _hits = 0;
       return approachAlert([]);
@@ -268,6 +330,7 @@ class RideTracker {
     final advanced = nearest > currentIndex;
     currentIndex = nearest;
     _arrived = remaining == 0;
+    _updateDistance(latitude, longitude);
     final alerts = <RideAlert>[if (advanced) RideAlert.stop];
     if (remaining <= 2 && !_prepared) {
       _prepared = true;
