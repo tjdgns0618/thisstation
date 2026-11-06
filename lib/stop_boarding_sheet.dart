@@ -20,7 +20,7 @@ Future<StopBoarding?> showStopBoardings(BuildContext context, StopPlace place) {
                     place.stop.name,
                     style: const TextStyle(
                       fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   Text('정류장 ${place.stop.arsId} · 이곳에서 탈 버스를 선택하세요.'),

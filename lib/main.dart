@@ -5,19 +5,18 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'domain.dart';
+import 'app_theme.dart';
 import 'repository.dart';
 import 'ride_services.dart';
 import 'ride_alert.dart';
 import 'stop_map.dart';
 import 'region_picker.dart';
 import 'stop_boarding_sheet.dart';
-import 'app_update.dart';
+
 import 'bus_style.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show KakaoMapSdk;
 
-const ink = Color(0xFF172B29);
-const green = Color(0xFF007F68);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await BusRepository.loadRegions();
@@ -38,32 +37,7 @@ class ThisStationApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: '이번정류장',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: green),
-      scaffoldBackgroundColor: const Color(0xFFF5F7F3),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFFF5F7F3),
-        foregroundColor: ink,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 54),
-          backgroundColor: green,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
-    ),
+    theme: stationTheme(),
     home: HomePage(services: services),
   );
 }
@@ -96,51 +70,12 @@ class _HomePageState extends State<HomePage> {
   int _searchGeneration = 0;
   int _tab = 0;
   int _searchFilter = 0;
-  final _updater = AppUpdateService();
-  bool _checkingUpdate = false;
+
   @override
   void initState() {
     super.initState();
     _services = widget.services ?? RideServices();
     _loadFavorites();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
-  }
-
-  Future<void> _checkUpdate({bool manual = false}) async {
-    if (kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android ||
-        _checkingUpdate) {
-      return;
-    }
-    _checkingUpdate = true;
-    try {
-      final release = await _updater.check();
-      if (!mounted ||
-          _tracker != null ||
-          _starting ||
-          _loading ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
-      if (release != null) {
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AppUpdateDialog(release: release),
-        );
-      } else if (manual) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('현재 최신 버전입니다.')));
-      }
-    } catch (_) {
-      if (manual && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.')),
-        );
-      }
-    } finally {
-      _checkingUpdate = false;
-    }
   }
 
   Future<void> _loadFavorites() async {
@@ -194,7 +129,7 @@ class _HomePageState extends State<HomePage> {
     _searchDebounce?.cancel();
     unawaited(_services.stop());
     _repository.dispose();
-    _updater.dispose();
+
     _query.dispose();
     super.dispose();
   }
@@ -488,9 +423,9 @@ class _HomePageState extends State<HomePage> {
     appBar: AppBar(
       title: const Row(
         children: [
-          Icon(Icons.directions_bus_filled_rounded, color: green),
+          Icon(Icons.directions_bus_filled_rounded, color: ink),
           SizedBox(width: 10),
-          Text('이번정류장', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('이번정류장', style: TextStyle(fontWeight: FontWeight.w500)),
         ],
       ),
       actions: [
@@ -557,31 +492,72 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
                   children: [
                     if (_tracker == null) ...[
-                      Text(
-                        '${_repository.region.label} 버스',
-                        style: const TextStyle(
-                          color: green,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2,
+                      Offstage(
+                        offstage: _query.text.trim().isNotEmpty,
+                        child: Container(
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: parchment,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: lime,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '${_repository.region.label} 버스',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  const Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 28),
+                              const Text(
+                                '내릴 때가 되면,\n알려드릴게요.',
+                                style: TextStyle(
+                                  fontSize: 34,
+                                  height: 1.25,
+                                  letterSpacing: -1.02,
+                                  fontWeight: FontWeight.w500,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                '타는 버스와 내릴 정류장을 고르고\n조금 더 편안한 이동을 시작하세요.',
+                                style: TextStyle(color: graphite, height: 1.6),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 28),
                       const Text(
-                        '내릴 때가 되면,\n알려드릴게요.',
+                        '어떤 버스를 타시나요?',
                         style: TextStyle(
-                          fontSize: 34,
-                          height: 1.25,
-                          fontWeight: FontWeight.w800,
-                          color: ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        '타는 버스와 내릴 정류장을 고르고\n조금 더 편안한 이동을 시작하세요.',
-                        style: TextStyle(color: Color(0xFF657570), height: 1.6),
-                      ),
-                      const SizedBox(height: 28),
                       TextField(
                         controller: _query,
                         textInputAction: TextInputAction.search,
@@ -593,6 +569,10 @@ class _HomePageState extends State<HomePage> {
                           suffixIcon: IconButton(
                             tooltip: '검색',
                             onPressed: _loading || _starting ? null : _search,
+                            style: IconButton.styleFrom(
+                              backgroundColor: lime,
+                              foregroundColor: ink,
+                            ),
                             icon: const Icon(Icons.arrow_forward),
                           ),
                         ),
@@ -618,7 +598,7 @@ class _HomePageState extends State<HomePage> {
                       style: const TextStyle(
                         fontSize: 11,
                         height: 1.5,
-                        color: Colors.grey,
+                        color: graphite,
                       ),
                     ),
                   ],
@@ -644,7 +624,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 16),
       Text(
         '버스 ${routes.length}개',
-        style: const TextStyle(fontWeight: FontWeight.bold),
+        style: const TextStyle(fontWeight: FontWeight.w500),
       ),
       if (routes.isEmpty) const Text('일치하는 버스가 없습니다.'),
       ...routes
@@ -670,7 +650,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 16),
       Text(
         '정류장 ${stops.length}개',
-        style: const TextStyle(fontWeight: FontWeight.bold),
+        style: const TextStyle(fontWeight: FontWeight.w500),
       ),
       if (stops.isEmpty) const Text('일치하는 정류장이 없습니다.'),
       if (!all && stops.length > 50)
@@ -680,7 +660,7 @@ class _HomePageState extends State<HomePage> {
           .map(
             (place) => Card(
               child: ListTile(
-                leading: const Icon(Icons.location_on_outlined, color: green),
+                leading: const Icon(Icons.location_on_outlined, color: ink),
                 title: Text(place.stop.name),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -741,7 +721,7 @@ class _HomePageState extends State<HomePage> {
                 '자주 가는 길',
                 style: TextStyle(
                   fontSize: 28,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                   color: ink,
                 ),
               ),
@@ -758,12 +738,12 @@ class _HomePageState extends State<HomePage> {
               ],
               if (items.isEmpty) ...[
                 const SizedBox(height: 40),
-                const Icon(Icons.bookmark_outline, size: 48, color: green),
+                const Icon(Icons.bookmark_outline, size: 48, color: ink),
                 const SizedBox(height: 16),
                 const Text(
                   '저장한 길이 없습니다.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -779,7 +759,7 @@ class _HomePageState extends State<HomePage> {
               ...items.map(
                 (j) => Card(
                   child: ListTile(
-                    leading: const Icon(Icons.bookmark, color: green),
+                    leading: const Icon(Icons.bookmark, color: ink),
                     title: Align(
                       alignment: Alignment.centerLeft,
                       child: RouteBadge(j.route),
@@ -813,7 +793,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _journeyCard(Journey j) => Card(
-    color: Colors.white,
+    color: parchment,
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -834,26 +814,26 @@ class _HomePageState extends State<HomePage> {
                   _favorites.any((s) => s.key == j.key)
                       ? Icons.bookmark
                       : Icons.bookmark_border,
-                  color: green,
+                  color: ink,
                 ),
               ),
             ],
           ),
           Text(
             '${j.stops.first.direction} · ${j.stops.length - 1}개 정류장 이동',
-            style: const TextStyle(color: Colors.grey),
+            style: const TextStyle(color: graphite),
           ),
           const SizedBox(height: 20),
           Text('탑승  ${j.stops.first.name}'),
           const SizedBox(height: 12),
           Text(
             '하차  ${j.stops.last.name}',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 20),
           const Text(
             '선택한 정류장에서 해당 방향 버스에 탄 뒤 시작해 주세요.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+            style: TextStyle(fontSize: 12, color: graphite),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -877,13 +857,13 @@ class _HomePageState extends State<HomePage> {
       children: [
         Text(
           '탑승 안내 중 · GPS 추정',
-          style: const TextStyle(color: green, fontWeight: FontWeight.w700),
+          style: const TextStyle(color: ink, fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: ink,
+            color: charcoal,
             borderRadius: BorderRadius.circular(28),
           ),
           child: Column(
@@ -898,7 +878,7 @@ class _HomePageState extends State<HomePage> {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 38,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                   height: 1.3,
                 ),
               ),
@@ -911,7 +891,7 @@ class _HomePageState extends State<HomePage> {
               LinearProgressIndicator(
                 value: tracker.currentIndex / (j.stops.length - 1),
                 backgroundColor: Colors.white24,
-                color: const Color(0xFF89DCC3),
+                color: lime,
               ),
             ],
           ),
@@ -929,13 +909,13 @@ class _HomePageState extends State<HomePage> {
                   : i < tracker.currentIndex
                   ? Icons.check_circle
                   : Icons.radio_button_unchecked,
-              color: i <= tracker.currentIndex ? green : Colors.grey,
+              color: i <= tracker.currentIndex ? ink : graphite,
             ),
             title: Text(
               j.stops[i].name,
               style: TextStyle(
                 fontWeight: i == tracker.currentIndex || i == j.stops.length - 1
-                    ? FontWeight.bold
+                    ? FontWeight.w500
                     : FontWeight.normal,
               ),
             ),
@@ -945,7 +925,7 @@ class _HomePageState extends State<HomePage> {
                   : i == j.stops.length - 1
                   ? '하차'
                   : '',
-              style: const TextStyle(color: green, fontSize: 12),
+              style: const TextStyle(color: ink, fontSize: 12),
             ),
           ),
         ),
@@ -970,7 +950,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 12),
         const Text(
           'GPS 오차나 우회로 안내가 늦어질 수 있습니다.\n버스의 안내 방송과 실제 정류장을 함께 확인해 주세요.',
-          style: TextStyle(color: Colors.grey, fontSize: 12, height: 1.6),
+          style: TextStyle(color: graphite, fontSize: 12, height: 1.6),
         ),
       ],
     );
@@ -984,15 +964,6 @@ class _HomePageState extends State<HomePage> {
         '지원 지역 버스의 하차 안내를 돕는 앱입니다.\n\n지역을 선택한 뒤 노선과 방향, 탑승·하차 정류장을 직접 선택합니다. 위치로 가까운 정류장을 추정하고 두 정류장 이내와 목적지 접근 시 알림을 보냅니다.\n\n앱 강제 종료 시 안내가 중단됩니다. 위치나 알림 권한을 해제하면 알림을 받을 수 없습니다.\n\n즐겨찾기는 기기에만 저장됩니다.',
       ),
       actions: [
-        TextButton(
-          onPressed: _tracker != null
-              ? null
-              : () {
-                  Navigator.pop(context);
-                  _checkUpdate(manual: true);
-                },
-          child: const Text('업데이트 확인'),
-        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('확인'),
@@ -1010,8 +981,8 @@ class Notice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFEAE6) : const Color(0xFFE2F1E8),
-      borderRadius: BorderRadius.circular(16),
+      color: parchment,
+      borderRadius: BorderRadius.circular(18),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1019,7 +990,7 @@ class Notice extends StatelessWidget {
         Icon(
           error ? Icons.error_outline : Icons.notifications_active_outlined,
           size: 20,
-          color: error ? Colors.deepOrange : green,
+          color: ink,
         ),
         const SizedBox(width: 10),
         Expanded(child: Text(text, style: const TextStyle(height: 1.5))),
@@ -1046,6 +1017,55 @@ class _JourneySetupState extends State<JourneySetup> {
   late final List<List<BusStop>> _legs;
   int _leg = 0, _start = 0;
   int? _target;
+  Future<void> _pickStop({required bool boarding}) async {
+    final stops = _legs[_leg];
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _StopPicker(
+        stops: stops,
+        start: boarding ? 0 : _start + 1,
+        end: boarding ? stops.length - 1 : stops.length,
+        boarding: boarding,
+        selected: boarding ? _start : _target,
+        boardingIndex: _start,
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      if (boarding) {
+        if (_start != selected) _target = null;
+        _start = selected;
+      } else {
+        _target = selected;
+      }
+    });
+  }
+
+  Widget _stopField(String label, BusStop? stop, bool boarding) => Card(
+    child: ListTile(
+      key: ValueKey(boarding ? 'pick-boarding' : 'pick-target'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: Icon(
+        boarding ? Icons.trip_origin : Icons.location_on_outlined,
+        color: ink,
+      ),
+      title: Text(label),
+      subtitle: Text(
+        stop == null
+            ? '하차 정류장을 선택하세요'
+            : '${stop.name} (${stop.arsId.isEmpty ? stop.sequence : stop.arsId})',
+        style: const TextStyle(
+          fontSize: 16,
+          color: ink,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _pickStop(boarding: boarding),
+    ),
+  );
   @override
   void initState() {
     super.initState();
@@ -1075,7 +1095,48 @@ class _JourneySetupState extends State<JourneySetup> {
     }
     final stops = _legs[_leg];
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.route.name} · 정류장 선택')),
+      appBar: AppBar(title: Text('${widget.route.name} · 경로 설정')),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 552),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _target == null
+                          ? '도착 정류장을 선택하면 경로를 설정할 수 있어요.'
+                          : '${_target! - _start}개 정류장 이동',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    onPressed: _target == null
+                        ? null
+                        : () => Navigator.pop(
+                            context,
+                            Journey(
+                              route: widget.route,
+                              stops: stops.sublist(_start, _target! + 1),
+                              demo: false,
+                            ),
+                          ),
+                    child: const Text('이 경로로 설정'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -1084,17 +1145,17 @@ class _JourneySetupState extends State<JourneySetup> {
               padding: const EdgeInsets.all(24),
               children: [
                 const Text(
-                  '어디에서 내리세요?',
+                  '출발과 도착을 선택하세요',
                   style: TextStyle(
                     fontSize: 28,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w500,
                     color: ink,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   '타는 버스의 방향을 먼저 확인해 주세요.',
-                  style: const TextStyle(color: Colors.grey),
+                  style: const TextStyle(color: graphite),
                 ),
                 const SizedBox(height: 24),
                 DropdownButtonFormField<int>(
@@ -1118,70 +1179,122 @@ class _JourneySetupState extends State<JourneySetup> {
                   }),
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<int>(
-                  key: ValueKey('boarding-$_leg'),
-                  initialValue: _start,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '탑승 정류장'),
-                  items: List.generate(
-                    stops.length - 1,
-                    (i) => DropdownMenuItem(
-                      value: i,
-                      child: Text(
-                        '${stops[i].name} (${stops[i].arsId.isEmpty ? stops[i].sequence : stops[i].arsId})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  onChanged: (v) => setState(() {
-                    _start = v!;
-                    _target = null;
-                  }),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  '하차 정류장',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
+                _stopField('출발 · 탑승 정류장', stops[_start], true),
                 const SizedBox(height: 8),
-                ...List.generate(stops.length - _start - 1, (offset) {
-                  final i = offset + _start + 1;
-                  return Card(
-                    color: _target == i
-                        ? const Color(0xFFE2F1E8)
-                        : Colors.white,
-                    child: ListTile(
-                      title: Text(stops[i].name),
-                      subtitle: Text(
-                        '${i - _start}개 정류장 후 · 순번 ${stops[i].sequence}',
-                      ),
-                      trailing: Icon(
-                        _target == i
-                            ? Icons.check_circle
-                            : Icons.circle_outlined,
-                        color: _target == i ? green : Colors.grey,
-                      ),
-                      onTap: () => setState(() => _target = i),
-                    ),
-                  );
-                }),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _target == null
-                      ? null
-                      : () => Navigator.pop(
-                          context,
-                          Journey(
-                            route: widget.route,
-                            stops: stops.sublist(_start, _target! + 1),
-                            demo: false,
-                          ),
-                        ),
-                  child: const Text('이 경로로 설정'),
+                _stopField(
+                  '도착 · 하차 정류장',
+                  _target == null ? null : stops[_target!],
+                  false,
                 ),
+                if (_target != null) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    '${stops[_start].name} → ${stops[_target!].name}',
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ],
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StopPicker extends StatefulWidget {
+  final List<BusStop> stops;
+  final int start, end, boardingIndex;
+  final int? selected;
+  final bool boarding;
+  const _StopPicker({
+    required this.stops,
+    required this.start,
+    required this.end,
+    required this.boardingIndex,
+    required this.selected,
+    required this.boarding,
+  });
+  @override
+  State<_StopPicker> createState() => _StopPickerState();
+}
+
+class _StopPickerState extends State<_StopPicker> {
+  String _query = '';
+  @override
+  Widget build(BuildContext context) {
+    final matches = [
+      for (var i = widget.start; i < widget.end; i++)
+        if (widget.stops[i].name.toLowerCase().contains(_query) ||
+            widget.stops[i].arsId.contains(_query))
+          i,
+    ];
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.boarding ? '탑승 정류장 선택' : '하차 정류장 선택',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '닫기',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: TextField(
+                decoration: const InputDecoration(
+                  labelText: '정류장 이름 또는 번호 검색',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) =>
+                    setState(() => _query = value.trim().toLowerCase()),
+              ),
+            ),
+            Expanded(
+              child: matches.isEmpty
+                  ? const Center(child: Text('검색 결과가 없습니다.'))
+                  : ListView.builder(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: matches.length,
+                      itemBuilder: (context, index) {
+                        final i = matches[index];
+                        final stop = widget.stops[i];
+                        return ListTile(
+                          title: Text(stop.name),
+                          subtitle: Text(
+                            '${widget.boarding ? '순번 ${stop.sequence}' : '${i - widget.boardingIndex}개 정류장 후'}${stop.arsId.isEmpty ? '' : ' · ${stop.arsId}'}',
+                          ),
+                          selected: i == widget.selected,
+                          trailing: Icon(
+                            i == widget.selected
+                                ? Icons.check_circle
+                                : Icons.circle_outlined,
+                          ),
+                          onTap: () => Navigator.pop(context, i),
+                        );
+                      },
+                    ),
+            ),
+            SizedBox(height: MediaQuery.paddingOf(context).bottom),
+          ],
         ),
       ),
     );

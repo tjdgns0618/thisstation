@@ -10,6 +10,7 @@ import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'domain.dart';
+import 'app_theme.dart';
 import 'repository.dart';
 import 'bus_style.dart';
 
@@ -147,13 +148,9 @@ class _StopMapState extends State<StopMap> {
           decoration: BoxDecoration(
             color: Colors.white,
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF007F68), width: 1.5),
+            border: Border.all(color: ink, width: 1.5),
           ),
-          child: const Icon(
-            Icons.directions_bus,
-            color: Color(0xFF007F68),
-            size: 14,
-          ),
+          child: const Icon(Icons.directions_bus, color: ink, size: 14),
         ),
         const Size(20, 20),
         context: context,

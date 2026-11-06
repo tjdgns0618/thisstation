@@ -7,7 +7,7 @@
 | 구분 | 표시 기준 |
 |---|---|
 | 서울 | 간선·심야 파랑, 지선·마을 초록, 순환 노랑, 광역 빨강, 공항 청록 |
-| 광주 BIS | 급행 빨강, 간선 노랑, 지선 초록, 마을 보라, 공항 청록 |
+| 광주 BIS | 급행·직행 빨강, 간선 노랑, 지선 초록, 마을 보라, 공항 청록 |
 | TAGO | 간선 파랑, 지선·마을 초록, 순환 노랑, 급행·광역·직행좌석 빨강, 광역급행·공항 청록의 유형별 표시색 |
 | 일부 일반버스 | 부산 파랑, 경기 초록 |
 | 분류 불명·지역 유형만 있는 노선 | 중립 회색. 서울 API의 7(인천)·8(경기)는 실제 버스 종류를 뜻하지 않으므로 색상을 추측하지 않음 |
@@ -16,4 +16,6 @@ TAGO는 차량 도색 또는 공식 노선 색상을 제공하지 않습니다. 
 
 노랑 배지는 어두운 글자를 사용하며, 나머지 배지도 글자 대비를 검증합니다. 정류장 결과에는 노선 ID별로 중복을 제거한 최대 네 개의 배지를 보여주고, 나머지는 `+N`으로 표시합니다. 정류장을 누르면 전체 버스 목록을 볼 수 있습니다.
 
-자료: [서울시 버스 색상 체계](https://mediahub.seoul.go.kr/archives/1268095), [광주 BIS 노선검색의 LINE_KIND 및 유형별 아이콘](https://bus.gwangju.go.kr/busmap/lineSearch). 광주 공식 아이콘은 `ic_type_gp.gif`, `ic_type_gan.gif`, `ic_type_ji.gif`, `ic_type_ma.gif`, `ic_type_gong.gif`의 분류를 확인했습니다.
+자료: [서울시 버스 색상 체계](https://mediahub.seoul.go.kr/archives/1268095), [광주 BIS 노선검색의 LINE_KIND 및 유형별 아이콘](https://bus.jeonnam-gwangju.go.kr/busmap/lineSearch). 광주 공식 아이콘은 `ic_type_gp.gif`, `ic_type_gan.gif`, `ic_type_ji.gif`, `ic_type_ma.gif`, `ic_type_gong.gif`의 분류를 확인했습니다.
+
+2026-11-02 개편 후 공식 BIS를 재확인했습니다. LINE_KIND 8은 직행이며 `ic_type_jik.png`의 빨강을 반영합니다. 유형 1/2/3/4 아이콘의 기존 색 체계는 유지되며, 개별 노선의 변경된 LINE_KIND를 재수집하여 표시색을 결정합니다.

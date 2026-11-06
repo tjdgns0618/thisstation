@@ -11,7 +11,7 @@ export function normalizeGwangjuRoute(route, rows, mapRows) {
     return {id: `gj:${s.BUSSTOP_ID}`, name: s.BUSSTOP_NAME, sequence: Number(s.SEQ), direction,
       latitude: Number(s.LATITUDE), longitude: Number(s.LONGITUDE), arsId: ars.get(String(s.BUSSTOP_ID)) ?? ''};
   });
-  if (stops.length < 2 || stops.some(s => !s.name || !Number.isInteger(s.sequence) || s.sequence < 1 || s.latitude < 33 || s.latitude > 39 || s.longitude < 124 || s.longitude > 132)) {
+  if (!route.LINE_NAME || !route.LINE_ID || stops.length < 2 || new Set(stops.map(s => s.sequence)).size !== stops.length || stops.some(s => !s.name || !Number.isInteger(s.sequence) || s.sequence < 1 || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude) || s.latitude < 33 || s.latitude > 39 || s.longitude < 124 || s.longitude > 132)) {
     throw new Error(`Invalid Gwangju route: ${route.LINE_ID}`);
   }
   return {route: {id: `gj:${route.LINE_ID}`, name: route.LINE_NAME, type: String(route.LINE_KIND), start: stops[0].name, end: outbound}, stops};

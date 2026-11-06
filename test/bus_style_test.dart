@@ -26,11 +26,18 @@ void main() {
     expect(busAppearance(route('tago:31010:3', '3')).label, '버스');
     expect(busAppearance(route('100000008', '8')).label, '경기');
   });
+  test('광주 개편 직행은 빨강이며 간선·지선과 구분한다', () {
+    final direct = busAppearance(route('gj:239', '8', name: '1001'));
+    expect(direct.label, '직행');
+    expect(direct.color, const Color(0xFFD33E36));
+    expect(busAppearance(route('gj:2', '2', name: '01')).label, '간선');
+    expect(busAppearance(route('gj:2', '2')).color, const Color(0xFFF6C543));
+  });
   test('모든 표시 팔레트는 배지 글자의 대비를 확보한다', () {
     for (final candidate in [
       for (final t in ['1', '2', '3', '4', '5', '6', '7', '8', '15', 'unknown'])
         route('1001', t),
-      for (final t in ['1', '2', '3', '4', '5', '6']) route('gj:1', t),
+      for (final t in ['1', '2', '3', '4', '5', '6', '8']) route('gj:1', t),
       for (final t in ['광역급행버스', '농어촌(일반)버스', '급행버스']) route('tago:31010:1', t),
     ]) {
       final style = busAppearance(candidate);

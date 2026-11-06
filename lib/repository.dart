@@ -174,6 +174,7 @@ class FavoriteStore {
   Future<List<Journey>> load() async {
     final prefs = await SharedPreferences.getInstance();
     final result = <Journey>[];
+    Map<String, dynamic>? gwangju;
     for (final value in prefs.getStringList('journeys.v1') ?? <String>[]) {
       try {
         final journey = Journey.fromJson(
@@ -182,6 +183,31 @@ class FavoriteStore {
         // Keep unavailable regions in storage, but do not render them in this build.
         if (journey.demo || !BusRegion.values.contains(journey.route.region)) {
           continue;
+        }
+        // BIS IDs and routes can change. Do not restore a different route
+        // under an old saved number, colour, or boarding/alighting sequence.
+        if (journey.route.region == BusRegion.gwangju) {
+          gwangju ??= jsonDecode(
+            await rootBundle.loadString('assets/gwangju_bus.json'),
+          ) as Map<String, dynamic>;
+          final matches = (gwangju['routes'] as List).where(
+            (r) =>
+                r['id'] == journey.route.id &&
+                r['name'] == journey.route.name &&
+                r['type'] == journey.route.type,
+          );
+          if (matches.isEmpty) continue;
+          final stops = (gwangju['stops'] as Map)[journey.route.id] as List;
+          if (journey.stops.any(
+            (saved) => !stops.any(
+              (s) =>
+                  s['sequence'] == saved.sequence &&
+                  s['id'] == saved.id &&
+                  s['direction'] == saved.direction,
+            ),
+          )) {
+            continue;
+          }
         }
         result.add(journey);
       } on Object {

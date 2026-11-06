@@ -85,6 +85,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('기점 방면 · 2구간'), findsOneWidget);
     expect(find.textContaining('회차지점 ('), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pick-target')));
+    await tester.pumpAndSettle();
     expect(find.text('정류장2'), findsOneWidget);
     expect(find.text('정류장3'), findsOneWidget);
     expect(find.text('정류장0'), findsNothing);
@@ -261,6 +263,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('서쪽 · 2구간'), findsOneWidget);
     expect(find.textContaining('정류장3 ('), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pick-target')));
+    await tester.pumpAndSettle();
     expect(find.text('정류장4'), findsOneWidget);
     expect(find.text('정류장0'), findsNothing);
   });

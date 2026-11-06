@@ -28,6 +28,7 @@ BusAppearance busAppearance(BusRoute route) {
       '4' => const BusAppearance('마을', Color(0xFF6262A6)),
       '5' => const BusAppearance('공항', Color(0xFF007DAA)),
       '6' => const BusAppearance('광역', _red),
+      '8' => const BusAppearance('직행', _red),
       _ => const BusAppearance('버스', _neutral),
     };
   }

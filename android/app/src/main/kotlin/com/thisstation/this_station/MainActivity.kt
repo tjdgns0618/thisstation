@@ -7,18 +7,8 @@ import android.content.Intent
 import android.provider.Settings
 
 class MainActivity : FlutterActivity() {
-    private var updater: AppUpdater? = null
-    override fun onResume() {
-        super.onResume()
-        updater?.resumePending()
-    }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thisstation/app_update")
-        updater = AppUpdater(this, updateChannel)
-        updateChannel.setMethodCallHandler { call, result ->
-            updater!!.handle(call.method, call.arguments as? Map<*, *> ?: emptyMap<Any, Any>(), result)
-        }
         val status = RideStatusNotification(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thisstation/ride_status")
             .setMethodCallHandler { call, result ->

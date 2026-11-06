@@ -7,6 +7,23 @@ import 'dart:convert';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('개편 전 광주 즐겨찾기는 재사용된 노선 ID로 복원하지 않는다', () async {
+    final old = Journey(
+      route: const BusRoute(
+        id: 'gj:2',
+        name: '순환01A',
+        type: '1',
+        start: '기점',
+        end: '종점',
+      ),
+      stops: demoStops,
+      demo: false,
+    );
+    SharedPreferences.setMockInitialValues({
+      'journeys.v1': [jsonEncode(old.toJson())],
+    });
+    expect(await FavoriteStore().load(), isEmpty);
+  });
   test('예전에 저장한 체험 경로는 자주 가는 길에 다시 표시하지 않는다', () async {
     final old = Journey(route: demoRoute, stops: demoStops, demo: true);
     SharedPreferences.setMockInitialValues({
@@ -21,7 +38,7 @@ void main() {
   test('광주 회차 정류장은 지도와 검색에서 복귀 방향 탑승을 제공한다', () async {
     final repository = BusRepository('')..region = BusRegion.gwangju;
     addTearDown(repository.dispose);
-    final route = (await repository.search('좌석02')).first;
+    final route = (await repository.search('1001')).first;
     final stops = await repository.stops(route.id);
     final boundary = stops.indexWhere(
       (s) => s.direction != stops.first.direction,
@@ -130,12 +147,14 @@ void main() {
     addTearDown(repository.dispose);
     final seoul = (await repository.search('7016')).first;
     repository.region = BusRegion.gwangju;
-    final routes = await repository.search('좌석02');
+    final routes = await repository.search('1001');
     expect(routes.first.region, BusRegion.gwangju);
     expect(routes.first.id, startsWith('gj:'));
     expect(await repository.search('7016'), isEmpty);
     final stops = await repository.stops(routes.first.id);
-    expect(stops.first.name, '무등산국립공원(증심사)');
+    expect(stops.first.name, '장등동');
+    expect(routes.first.type, '8');
+    expect(await repository.search('좌석02'), isEmpty);
     expect(stops.map((s) => s.direction).toSet().length, 2);
     final places = await repository.mapStops();
     expect(places, isNotEmpty);

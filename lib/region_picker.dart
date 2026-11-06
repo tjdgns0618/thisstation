@@ -25,7 +25,7 @@ class _RegionPickerState extends State<RegionPicker> {
               padding: EdgeInsets.all(16),
               child: Text(
                 '이용할 지역 선택',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500),
               ),
             ),
             Padding(

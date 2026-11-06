@@ -20,3 +20,10 @@ test('Gwangju preserves occurrence order and splits at the official terminal fla
 test('Gwangju rejects invalid coordinates rather than shipping a broken route', () => {
   assert.throws(() => normalizeGwangjuRoute({LINE_ID: 1}, [{SEQ: 1, BUSSTOP_NAME: 'A', LATITUDE: 0, LONGITUDE: 0}], []));
 });
+
+test('Gwangju rejects missing coordinates and duplicate sequence numbers', () => {
+  const route = {LINE_ID: 239, LINE_NAME: '1001', LINE_KIND: 8};
+  const stop = {BUSSTOP_ID: 1, BUSSTOP_NAME: '기점', SEQ: 1, LATITUDE: 35.16, LONGITUDE: 126.85};
+  assert.throws(() => normalizeGwangjuRoute(route, [stop, {...stop, SEQ: 2, LATITUDE: undefined}], []));
+  assert.throws(() => normalizeGwangjuRoute(route, [stop, stop], []));
+});
