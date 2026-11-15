@@ -74,6 +74,34 @@ class BusRepository {
     return places.values.toList();
   }
 
+  /// Stops within [radius] metres of [arrival] where another bus can be
+  /// boarded, nearest first. Excludes [exceptRoute] (the bus just ridden).
+  Future<List<TransferPlace>> transferPlaces(
+    BusStop arrival, {
+    String? exceptRoute,
+    double radius = 200,
+  }) async {
+    final result = <TransferPlace>[];
+    for (final place in await mapStops()) {
+      final meters = place.stop.id == arrival.id
+          ? 0.0
+          : distanceMeters(
+              arrival.latitude,
+              arrival.longitude,
+              place.stop.latitude,
+              place.stop.longitude,
+            );
+      if (meters > radius) continue;
+      final boardings = place.boardings
+          .where((b) => b.route.id != exceptRoute)
+          .toList();
+      if (boardings.isEmpty) continue;
+      result.add(TransferPlace(place.stop, boardings, meters));
+    }
+    result.sort((a, b) => a.meters.compareTo(b.meters));
+    return result;
+  }
+
   BusRepository(this.baseUrl, {http.Client? client})
     : client = client ?? http.Client();
   Future<List<dynamic>> _get(String path, [Map<String, String>? query]) async {
@@ -170,45 +198,119 @@ class StopBoarding {
   StopBoarding(this.route, this.stop);
 }
 
+class TransferPlace {
+  final BusStop stop;
+  final List<StopBoarding> boardings;
+  final double meters;
+  TransferPlace(this.stop, this.boardings, this.meters);
+}
+
+Map<String, dynamic>? _gwangjuCache;
+
+/// Whether a saved journey can still be shown in this build. BIS IDs and
+/// routes can change, so a Gwangju route must still match its saved number,
+/// colour and boarding/alighting sequence.
+Future<bool> _restorable(Journey journey) async {
+  // Keep unavailable regions in storage, but do not render them in this build.
+  if (journey.demo || !BusRegion.values.contains(journey.route.region)) {
+    return false;
+  }
+  if (journey.route.region != BusRegion.gwangju) return true;
+  final data = _gwangjuCache ??= jsonDecode(
+    await rootBundle.loadString('assets/gwangju_bus.json'),
+  ) as Map<String, dynamic>;
+  bool valid(Journey leg) {
+    final matches = (data['routes'] as List).where(
+      (r) =>
+          r['id'] == leg.route.id &&
+          r['name'] == leg.route.name &&
+          r['type'] == leg.route.type,
+    );
+    if (matches.isEmpty) return false;
+    final stops = (data['stops'] as Map)[leg.route.id] as List?;
+    if (stops == null) return false;
+    return leg.stops.every(
+      (saved) => stops.any(
+        (s) =>
+            s['sequence'] == saved.sequence &&
+            s['id'] == saved.id &&
+            s['direction'] == saved.direction,
+      ),
+    );
+  }
+
+  return journey.legs.every(valid);
+}
+
+/// The route on the home card and, while guiding, which bus is in progress.
+/// Saved so a process kill or a closed screen does not lose them.
+class CurrentRide {
+  final Journey journey;
+
+  /// Index into [Journey.legs] of the bus being guided; null when not riding.
+  final int? leg;
+
+  /// Last confirmed stop index within that bus's stops.
+  final int stop;
+  final DateTime savedAt;
+  const CurrentRide(this.journey, this.leg, this.savedAt, {this.stop = 0});
+}
+
+class CurrentRideStore {
+  static const _key = 'journey.current.v1';
+  Future<CurrentRide?> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_key);
+    if (value == null) return null;
+    try {
+      final j = jsonDecode(value) as Map<String, dynamic>;
+      final journey = Journey.fromJson(j['journey'] as Map<String, dynamic>);
+      if (!await _restorable(journey)) return null;
+      final leg = (j['leg'] as num?)?.toInt();
+      return CurrentRide(
+        journey,
+        leg == null || leg < 0 || leg >= journey.legs.length ? null : leg,
+        DateTime.fromMillisecondsSinceEpoch((j['savedAt'] as num).toInt()),
+        stop: (j['stop'] as num?)?.toInt() ?? 0,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> save(
+    Journey? journey, {
+    int? leg,
+    int stop = 0,
+    DateTime? now,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (journey == null) {
+      await prefs.remove(_key);
+      return;
+    }
+    await prefs.setString(
+      _key,
+      jsonEncode({
+        'journey': journey.toJson(),
+        'leg': leg,
+        'stop': stop,
+        'savedAt': (now ?? DateTime.now()).millisecondsSinceEpoch,
+      }),
+    );
+  }
+}
+
 class FavoriteStore {
   Future<List<Journey>> load() async {
     final prefs = await SharedPreferences.getInstance();
     final result = <Journey>[];
-    Map<String, dynamic>? gwangju;
     for (final value in prefs.getStringList('journeys.v1') ?? <String>[]) {
       try {
         final journey = Journey.fromJson(
           jsonDecode(value) as Map<String, dynamic>,
         );
-        // Keep unavailable regions in storage, but do not render them in this build.
-        if (journey.demo || !BusRegion.values.contains(journey.route.region)) {
-          continue;
-        }
-        // BIS IDs and routes can change. Do not restore a different route
-        // under an old saved number, colour, or boarding/alighting sequence.
-        if (journey.route.region == BusRegion.gwangju) {
-          gwangju ??= jsonDecode(
-            await rootBundle.loadString('assets/gwangju_bus.json'),
-          ) as Map<String, dynamic>;
-          final matches = (gwangju['routes'] as List).where(
-            (r) =>
-                r['id'] == journey.route.id &&
-                r['name'] == journey.route.name &&
-                r['type'] == journey.route.type,
-          );
-          if (matches.isEmpty) continue;
-          final stops = (gwangju['stops'] as Map)[journey.route.id] as List;
-          if (journey.stops.any(
-            (saved) => !stops.any(
-              (s) =>
-                  s['sequence'] == saved.sequence &&
-                  s['id'] == saved.id &&
-                  s['direction'] == saved.direction,
-            ),
-          )) {
-            continue;
-          }
-        }
+        if (!await _restorable(journey)) continue;
         result.add(journey);
       } on Object {
         /* Ignore an invalid saved entry. */

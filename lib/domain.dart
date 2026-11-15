@@ -141,19 +141,55 @@ List<List<BusStop>> journeyLegs(List<BusStop> stops) {
   return legs.where((leg) => leg.length >= 2).toList();
 }
 
+/// A ride on one bus, optionally followed by any number of transfer rides.
+/// [route] and [stops] always describe the first bus.
 class Journey {
   final BusRoute route;
   final List<BusStop> stops;
   final bool demo;
-  Journey({required this.route, required this.stops, required this.demo}) {
+  final List<Journey> transfers;
+  Journey({
+    required this.route,
+    required this.stops,
+    required this.demo,
+    List<Journey> transfers = const [],
+  }) : transfers = List.unmodifiable(transfers.expand((t) => t.legs)) {
     if (stops.length < 2) throw ArgumentError('두 개 이상의 정류장이 필요합니다.');
   }
-  String get key =>
-      '${route.id}:${stops.first.sequence}:${stops.last.sequence}';
+
+  /// Every bus ride in order; each leg has no transfers of its own.
+  List<Journey> get legs => [
+    transfers.isEmpty ? this : Journey(route: route, stops: stops, demo: demo),
+    ...transfers,
+  ];
+  bool get hasTransfers => transfers.isNotEmpty;
+  BusStop get finalStop => legs.last.stops.last;
+  Journey withTransfer(Journey next) => Journey(
+    route: route,
+    stops: stops,
+    demo: demo,
+    transfers: [...transfers, next],
+  );
+  Journey withoutLastTransfer() => Journey(
+    route: route,
+    stops: stops,
+    demo: demo,
+    transfers: transfers.isEmpty
+        ? const []
+        : transfers.sublist(0, transfers.length - 1),
+  );
+
+  String get key => [
+    '${route.id}:${stops.first.sequence}:${stops.last.sequence}',
+    for (final t in transfers)
+      '${t.route.id}:${t.stops.first.sequence}:${t.stops.last.sequence}',
+  ].join('>');
   Map<String, dynamic> toJson() => {
     'route': route.toJson(),
     'stops': stops.map((s) => s.toJson()).toList(),
     'demo': demo,
+    if (transfers.isNotEmpty)
+      'transfers': transfers.map((t) => t.toJson()).toList(),
   };
   factory Journey.fromJson(Map<String, dynamic> j) => Journey(
     route: BusRoute.fromJson(j['route'] as Map<String, dynamic>),
@@ -161,6 +197,10 @@ class Journey {
         .map((s) => BusStop.fromJson(s as Map<String, dynamic>))
         .toList(),
     demo: j['demo'] as bool,
+    transfers: [
+      for (final t in j['transfers'] as List? ?? const [])
+        Journey.fromJson(t as Map<String, dynamic>),
+    ],
   );
 }
 

@@ -72,6 +72,7 @@ class RideStatusNotification(private val context: Context) {
         val largeGauge = gaugeIcon(remaining, remainingPercent, routeColor, true)
         val demo = data["demo"] == true
         val warning = data["warning"] as? String
+        val transfer = data["transfer"] as? String ?: ""
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(channelId, "탑승 중 실시간 안내", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "현재 정류장과 남은 정류장을 상태 표시줄과 잠금 화면에 표시합니다."
@@ -84,7 +85,7 @@ class RideStatusNotification(private val context: Context) {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context)
-        val title = "${if (demo) "[체험] " else ""}$route · $target 하차"
+        val title = "${if (demo) "[체험] " else ""}$route · $target 하차${if (transfer.isNotEmpty()) " → $transfer 환승" else ""}"
         val body = warning ?: "$current 근처${if (next.isNotEmpty()) " → 다음 $next" else ""} · ${remaining}정류장 남음"
         builder.setSmallIcon(R.drawable.ic_stat_bus)
             .setContentTitle(title).setContentText(body)

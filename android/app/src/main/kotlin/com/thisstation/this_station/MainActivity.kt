@@ -7,6 +7,12 @@ import android.content.Intent
 import android.provider.Settings
 
 class MainActivity : FlutterActivity() {
+    /** Back on the home screen keeps the app (and its state) in the background. */
+    override fun popSystemNavigator(): Boolean {
+        moveTaskToBack(true)
+        return true
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val status = RideStatusNotification(applicationContext)

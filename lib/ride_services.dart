@@ -17,9 +17,17 @@ class RideServices {
     await _statusChannel.invokeMethod<void>('settings');
   }
 
-  Future<void> updateRideStatus(RideTracker tracker, {String? warning}) async {
+  Future<void> updateRideStatus(
+    RideTracker tracker, {
+    String? warning,
+    List<BusRoute> transfers = const [],
+  }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    final payload = rideStatusPayload(tracker, warning: warning);
+    final payload = rideStatusPayload(
+      tracker,
+      warning: warning,
+      transfers: transfers,
+    );
     final signature = payload.toString();
     if (_lastStatus == signature) return;
     await _statusChannel.invokeMethod<void>('update', payload);
@@ -34,9 +42,7 @@ class RideServices {
     void Function(Object) onError,
   ) async {
     if (kIsWeb) {
-      throw Exception(
-        '실제 탑승 안내는 Android 앱에서 이용해 주세요.',
-      );
+      throw Exception('실제 탑승 안내는 Android 앱에서 이용해 주세요.');
     }
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw Exception('휴대폰의 위치 서비스를 켜 주세요.');
@@ -128,6 +134,7 @@ class RideServices {
     String stop, {
     required String currentStop,
     required int remaining,
+    String? transferRoute,
   }) async {
     if (kIsWeb) return;
     final message = rideAlertMessage(
@@ -135,6 +142,7 @@ class RideServices {
       stop,
       currentStop: currentStop,
       remaining: remaining,
+      transferRoute: transferRoute,
     );
     await _notifications.show(
       3,

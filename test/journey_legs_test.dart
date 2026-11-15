@@ -36,4 +36,28 @@ void main() {
     expect(legs.last.map((s) => s.sequence), [3, 4]);
     expect(legs.last.last.id, 'B');
   });
+  test('환승은 개수 제한 없이 이어지고 저장 후에도 순서가 유지된다', () {
+    BusRoute route(String id) =>
+        BusRoute(id: id, name: id, start: '기점', end: '종점');
+    Journey leg(String id) => Journey(
+      route: route(id),
+      stops: [stop('${id}a', 1, '종점'), stop('${id}b', 2, '종점')],
+      demo: false,
+    );
+    var journey = leg('r0');
+    for (var i = 1; i <= 6; i++) {
+      journey = journey.withTransfer(leg('r$i'));
+    }
+    expect(journey.legs.map((l) => l.route.id), [
+      for (var i = 0; i <= 6; i++) 'r$i',
+    ]);
+    expect(journey.legs.every((l) => !l.hasTransfers), isTrue);
+    expect(journey.finalStop.id, 'r6b');
+    final restored = Journey.fromJson(journey.toJson());
+    expect(restored.key, journey.key);
+    expect(restored.transfers.length, 6);
+    expect(journey.withoutLastTransfer().legs.length, 6);
+    expect(leg('x').key, 'x:1:2');
+    expect(leg('x').toJson().containsKey('transfers'), isFalse);
+  });
 }

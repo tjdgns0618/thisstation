@@ -2,7 +2,12 @@ import 'domain.dart';
 import 'bus_style.dart';
 
 /// Shared presentation for the Android chip and its expanded notification.
-Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
+/// [transfers] are the buses still to board after the current one, in order.
+Map<String, Object?> rideStatusPayload(
+  RideTracker tracker, {
+  String? warning,
+  List<BusRoute> transfers = const [],
+}) {
   final journey = tracker.journey;
   final index = tracker.currentIndex;
   final hasWarning = warning != null && warning.isNotEmpty;
@@ -19,6 +24,7 @@ Map<String, Object?> rideStatusPayload(RideTracker tracker, {String? warning}) {
     'progress': index,
     'remainingPercent': (tracker.remainingDistanceRatio * 100).round(),
     'demo': journey.demo,
+    'transfer': transfers.map((r) => r.name).join(' → '),
     'warning': warning,
     'label': hasWarning
         ? '확인'
