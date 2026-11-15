@@ -47,7 +47,6 @@ class _RegionPickerState extends State<RegionPicker> {
                         final region = matches[i];
                         return ListTile(
                           title: Text(region.label),
-                          subtitle: Text(region.source),
                           trailing: region == widget.selected
                               ? const Icon(Icons.check)
                               : null,
