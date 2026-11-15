@@ -11,7 +11,7 @@
     <application
         android:label="이번정류장"
         android:name="${applicationName}"
-        android:icon="@drawable/ic_launcher_bus">
+        android:icon="@mipmap/ic_launcher">
         <meta-data android:name="com.samsung.android.support.ongoing_activity" android:value="true" />
         <activity
             android:name=".MainActivity"
