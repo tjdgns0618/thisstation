@@ -12,6 +12,7 @@ import 'ride_alert.dart';
 import 'stop_map.dart';
 import 'region_picker.dart';
 import 'stop_boarding_sheet.dart';
+import 'ride_widgets.dart';
 
 import 'bus_style.dart';
 
@@ -954,55 +955,54 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
             for (final (i, leg) in legs.indexed) ...[
-              if (i > 0) ...[
-                const Divider(height: 28),
-                Row(
-                  children: [
-                    const Icon(Icons.transfer_within_a_station, size: 18),
-                    const SizedBox(width: 6),
-                    Text(
-                      '환승 $i',
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(width: 8),
-                    RouteBadge(
-                      leg.route,
-                      compact: true,
-                      text: '${leg.route.name}번',
-                    ),
-                    const Spacer(),
-                    if (i == legs.length - 1)
-                      IconButton(
-                        key: const ValueKey('remove-transfer'),
-                        tooltip: '환승 삭제',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _starting || _loading
-                            ? null
-                            : () => setState(
-                                () => _journey = j.withoutLastTransfer(),
-                              ),
-                        icon: const Icon(Icons.close, size: 20),
+              if (i > 0)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.transfer_within_a_station, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        '환승 $i',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          transferWalkLabel(
+                            legs[i - 1].stops.last,
+                            leg.stops.first,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: graphite, fontSize: 13),
+                        ),
+                      ),
+                      if (i == legs.length - 1)
+                        IconButton(
+                          key: const ValueKey('remove-transfer'),
+                          tooltip: '환승 삭제',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _starting || _loading
+                              ? null
+                              : () => setState(
+                                  () => _journey = j.withoutLastTransfer(),
+                                ),
+                          icon: const Icon(Icons.close, size: 20),
+                        )
+                      else
+                        const SizedBox(height: 40),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 8),
-              ] else
-                const SizedBox(height: 4),
-              Text(
-                '${leg.stops.first.direction} · ${leg.stops.length - 1}개 정류장 이동',
-                style: const TextStyle(color: graphite),
-              ),
-              const SizedBox(height: 12),
-              Text('탑승  ${leg.stops.first.name}'),
-              const SizedBox(height: 8),
-              Text(
-                '${i == legs.length - 1 ? '하차' : '환승 하차'}  ${leg.stops.last.name}',
-                style: TextStyle(
-                  fontSize: i == legs.length - 1 ? 20 : 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              LegBlock(leg, last: i == legs.length - 1),
             ],
             const SizedBox(height: 16),
             OutlinedButton.icon(
@@ -1039,6 +1039,7 @@ class _HomePageState extends State<HomePage> {
     final j = tracker.journey;
     final upcoming = _upcomingRoutes;
     final legCount = _ride?.legs.length ?? 1;
+    final alighting = tracker.approaching || tracker.arrived;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1048,9 +1049,13 @@ class _HomePageState extends State<HomePage> {
               : '탑승 안내 중 · GPS 추정',
           style: const TextStyle(color: ink, fontWeight: FontWeight.w500),
         ),
-        const SizedBox(height: 20),
+        if (legCount > 1) ...[
+          const SizedBox(height: 12),
+          LegSteps(_ride!.legs.map((l) => l.route).toList(), current: _rideLeg),
+        ],
+        const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: charcoal,
             borderRadius: BorderRadius.circular(28),
@@ -1058,94 +1063,124 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              RouteBadge(j.route),
-              if (upcoming.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  key: const ValueKey('ride-transfers'),
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const Text(
-                      '환승',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  RouteBadge(j.route, text: '${j.route.name}번'),
+                  if (upcoming.isNotEmpty)
+                    Wrap(
+                      key: const ValueKey('ride-transfers'),
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          '환승',
+                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                        ),
+                        for (final route in upcoming) ...[
+                          const Icon(
+                            Icons.arrow_forward,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
+                          RouteBadge(
+                            route,
+                            compact: true,
+                            text: '${route.name}번',
+                          ),
+                        ],
+                      ],
                     ),
-                    for (final route in upcoming) ...[
-                      const Icon(
-                        Icons.arrow_forward,
-                        size: 14,
-                        color: Colors.white70,
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      alighting
+                          ? '내릴 준비를\n해 주세요.'
+                          : '${tracker.remaining}개 정류장\n남았어요.',
+                      style: TextStyle(
+                        color: alighting ? lime : Colors.white,
+                        fontSize: 32,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
                       ),
-                      RouteBadge(route, compact: true, text: '${route.name}번'),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  RemainingRing(
+                    remaining: tracker.remaining,
+                    ratio: tracker.remainingDistanceRatio,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      upcoming.isEmpty
+                          ? Icons.place_outlined
+                          : Icons.transfer_within_a_station,
+                      color: lime,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            upcoming.isEmpty
+                                ? '하차 정류장  ${j.stops.last.name}'
+                                : '환승 정류장  ${j.stops.last.name}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            upcoming.isEmpty
+                                ? '버스 안내 방송과 실제 정류장을 함께 확인해 주세요.'
+                                : '하차 후 ${upcoming.first.name}번 탑승 · ${transferWalkLabel(j.stops.last, _ride!.legs[_rideLeg + 1].stops.first)}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ],
-              const SizedBox(height: 20),
-              Text(
-                (tracker.approaching || tracker.arrived)
-                    ? '내릴 준비를\n해 주세요.'
-                    : '${tracker.remaining}개 정류장\n남았어요.',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 38,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
-                ),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                upcoming.isEmpty
-                    ? '하차 정류장  ${j.stops.last.name}'
-                    : '환승 정류장  ${j.stops.last.name}\n하차 후 ${upcoming.first.name}번 탑승',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              LinearProgressIndicator(
-                value: tracker.currentIndex / (j.stops.length - 1),
-                backgroundColor: Colors.white24,
-                color: lime,
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         if (_rideMessage != null) Notice(_rideMessage!),
-        const SizedBox(height: 12),
-        ...List.generate(
-          j.stops.length,
-          (i) => ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              i == tracker.currentIndex
-                  ? Icons.directions_bus
-                  : i < tracker.currentIndex
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
-              color: i <= tracker.currentIndex ? ink : graphite,
-            ),
-            title: Text(
-              j.stops[i].name,
-              style: TextStyle(
-                fontWeight: i == tracker.currentIndex || i == j.stops.length - 1
-                    ? FontWeight.w500
-                    : FontWeight.normal,
-              ),
-            ),
-            trailing: Text(
-              i == tracker.currentIndex
-                  ? '현재 위치 근처'
-                  : i == j.stops.length - 1
-                  ? (upcoming.isEmpty ? '하차' : '환승')
-                  : '',
-              style: const TextStyle(color: ink, fontSize: 12),
-            ),
-          ),
+        const SizedBox(height: 20),
+        const Text(
+          '정류장 목록',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        StopTimeline(
+          stops: j.stops,
+          current: tracker.currentIndex,
+          nextRoute: upcoming.isEmpty ? null : upcoming.first,
         ),
         const SizedBox(height: 12),
         if (upcoming.isNotEmpty) ...[
